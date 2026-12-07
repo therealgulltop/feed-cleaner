@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      84
+// @version      85
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '84';
+  root.dataset.feedCleaner = '85';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 84, NAME = 'Feed Cleaner';
+  const VER = 85, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -975,16 +975,16 @@
       const first = (slot.innerText || '').trim().split('\n')[0] || '';
       let kind = '', label = '', sub = '';
       if (hs.some(h => REELS.test(h))) { kind = 'reels'; label = 'Reels cleaned'; }
-      // a Stories tray dropped into the feed: its "Stories" heading is a plain span next to a book icon titled Stories
-      // (the tray at the top of the feed, with Create story, stays)
-      else if ((hs.some(h => STORIES.test(h)) || STORIES.test(first) || [...slot.querySelectorAll('svg title, span')].some(x => !x.childElementCount && STORIES.test(bare(x)))) && !slot.querySelector('[aria-label="Create story"]')) { kind = 'stories'; label = 'Stories cleaned'; }
+      // a Stories tray: the one at the top of the feed is a region named Stories; one dropped into the feed has a
+      // "Stories" heading, a plain span next to a book icon titled Stories
+      else if (slot.querySelector('[role="region"][aria-label="Stories"]') || hs.some(h => STORIES.test(h)) || STORIES.test(first) || [...slot.querySelectorAll('svg title, span')].some(x => !x.childElementCount && STORIES.test(bare(x)))) { kind = 'stories'; label = 'Stories cleaned'; }
       else if (SUGG_BLOCK.test(first) || hs.some(h => SUGG_BLOCK.test(h)) || slot.querySelector('[aria-label="Suggested for you"]')) {
         kind = 'suggestions'; label = 'Suggestions cleaned';
         sub = (hs.find(h => SUGG_BLOCK.test(h)) || (SUGG_BLOCK.test(first) ? first : '') || 'Suggested for you').match(/^[^\d]*/)[0].trim();
       }
       else if (/Something went wrong/i.test(slot.innerText || '')) { kind = 'errors'; label = 'Error tile cleaned'; }
       if (!kind) return;
-      if (!slot.dataset.fbcdCounted) { slot.dataset.fbcdCounted = 1; if (kind === 'reels') reels++; else if (kind === 'suggestions' || kind === 'stories') blocks++; }
+      if (!slot.dataset.fbcdCounted) { slot.dataset.fbcdCounted = 1; if (kind === 'reels') reels++; else if (kind === 'suggestions' || (kind === 'stories' && !slot.querySelector('[aria-label="Create story"]'))) blocks++; } // the top tray is on every page load, so it isn't counted
       slot.dataset.fbcdKind = kind;
       stamp(slot, kind.toUpperCase() + ': ' + (hs[0] || first));
       if (!opt[kind]) { slot.dataset.fbcd = 'off'; return; }
