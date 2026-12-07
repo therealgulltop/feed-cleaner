@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      74
+// @version      75
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -10,6 +10,8 @@
 // @match        https://www.linkedin.com/*
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
 // @connect      raw.githubusercontent.com
 // @connect      www.facebook.com
 // @connect      blog.throbs.net
@@ -20,15 +22,32 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '74';
+  root.dataset.feedCleaner = '75';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 74, NAME = 'Feed Cleaner';
+  const VER = 75, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
+  // Saved in the page's own storage, with a copy in the userscript manager's storage: a site can wipe its page storage
+  // (Facebook did, taking the totals with it), so a missing key is restored from the copy.
+  const GMOK = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
   const store = {
-    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v === null ? d : v; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch (e) {} },
+    get(k, d) {
+      try {
+        let raw = localStorage.getItem(k);
+        if (GMOK) {
+          const c = GM_getValue(k, null);
+          if (raw === null && typeof c === 'string') { raw = c; try { localStorage.setItem(k, c); } catch (e) {} } // wiped: put it back
+          else if (raw !== null && typeof c !== 'string') GM_setValue(k, raw); // no copy yet: make one
+        }
+        const v = JSON.parse(raw || 'null'); return v === null ? d : v;
+      } catch (e) { return d; }
+    },
+    set(k, v) {
+      const s = typeof v === 'string' ? v : JSON.stringify(v);
+      try { localStorage.setItem(k, s); } catch (e) {}
+      if (GMOK) try { GM_setValue(k, s); } catch (e) {}
+    },
   };
   const loadOpt = (key, defaults) => Object.assign({}, defaults, store.get(key, {}));
   // every element is built with createElement: LinkedIn refuses innerHTML (Trusted Types)
@@ -374,7 +393,7 @@
   };
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   // the list's size and age, shown at the foot of the breakdown's Total tab
-  const knownText = () => !opt.strangers ? '' : knownBusy ? 'Updating your list...' : !known ? 'List not loaded yet' : known.error ? 'List update failed (' + known.error + ')' : 'Your list: ' + known.friends + ' friends + ' + (known.following === null ? '? ' : known.following + ' ') + 'followed' + (known.groups ? ' + ' + known.groups + ' groups' : '') + ', ' + ago(known.at) + (known.followErr ? ' (followed list failed: ' + known.followErr + ')' : '');
+  const knownText = () => !opt.strangers ? '' : knownBusy ? 'Updating your list...' : !known ? 'List not loaded yet' : known.error ? 'List update failed (' + known.error + ')' : known.friends + ' friends, ' + (known.following === null ? '? ' : known.following + ' ') + 'followed' + (known.groups ? ', ' + known.groups + ' groups' : '') + ' · ' + ago(known.at) + (known.followErr ? ' (followed list failed: ' + known.followErr + ')' : '');
   // fetch the list on its own: when it's missing or a day old, or 30 minutes after a failed try.
   // Its age is shared by every tab, so opening Facebook again doesn't fetch it again.
   const autoKnown = () => {
