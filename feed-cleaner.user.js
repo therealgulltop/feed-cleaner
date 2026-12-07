@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      71
+// @version      72
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -20,11 +20,11 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '71';
+  root.dataset.feedCleaner = '72';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 71, NAME = 'Feed Cleaner';
+  const VER = 72, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
-  const DAY = 864e5, RED = '#e0245e';
+  const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v === null ? d : v; } catch (e) { return d; } },
@@ -104,12 +104,12 @@
       store.set(cfg.lifeKey, life);
       shareCounts();
     };
-    // ---- anonymous counts for the totals on the page: about once a day, only what was added since the last report ----
+    // ---- anonymous counts for the totals on the page: every 5 minutes while in use, only what was added since the last report ----
     const shareCounts = () => {
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return;
       let s = store.get(cfg.teleKey, null);
       s = Object.assign({ at: 0, id: '', seen: 0, plain: 0 }, s, { hidden: Object.assign({}, s && s.hidden) });
-      if (Date.now() - s.at < DAY) return;
+      if (Date.now() - s.at < REPORT) return;
       if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); // random, tied to nothing
       const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {} };
       Object.keys(life.hidden).forEach(k => { d.hidden[(cfg.teleNames || {})[k] || k] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
@@ -117,11 +117,11 @@
       // an Undo can lower the totals; remember the higher figure so a post is never reported twice
       const snap = { seen: Math.max(s.seen, life.seen), plain: Math.max(s.plain, life.plain), hidden: {} };
       Object.keys(life.hidden).forEach(k => { snap.hidden[k] = Math.max(s.hidden[k] || 0, life.hidden[k]); });
-      // mark it sent first so two tabs don't both report; a failure tries again in an hour
+      // mark it sent first so two tabs don't both report; a failure, or a report the server skipped as too soon, goes again next time
       store.set(cfg.teleKey, Object.assign({}, s, { at: Date.now() }));
-      const retry = () => store.set(cfg.teleKey, Object.assign({}, s, { at: Date.now() - DAY + 36e5 }));
+      const retry = () => {};
       GM_xmlhttpRequest({ method: 'POST', url: 'https://blog.throbs.net/wp-json/cleaner/v1/hit', data: JSON.stringify(d), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
-        onload: r => { if (r.status >= 200 && r.status < 300) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry });
+        onload: r => { if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry });
     };
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
