@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      73
+// @version      74
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -20,9 +20,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '73';
+  root.dataset.feedCleaner = '74';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 73, NAME = 'Feed Cleaner';
+  const VER = 74, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1399,7 +1399,7 @@
 
   // Unstick the feed: hiding posts makes the page shorter than LinkedIn expects, and it can stop loading more.
   // If you're near the bottom and nothing new has loaded for 1.5s, scroll up a screen and straight back
-  // (what fixed it by hand).  At most 3 tries until the feed grows again.
+  // (what fixed it by hand), or press LinkedIn's "Load more" button if it's showing.  At most 3 tries until the feed grows again.
   let lastH = 0, lastGrow = Date.now(), lastTry = 0, tries = 0;
   setInterval(() => {
     if (!/^\/feed(\/|$)/.test(location.pathname)) return;
@@ -1407,6 +1407,9 @@
     const vh = se.clientHeight || innerHeight, h = se.scrollHeight, now = Date.now();
     if (h !== lastH) { lastH = h; lastGrow = now; tries = 0; return; }
     if (document.hidden || tries >= 3 || now - lastGrow < 1500 || now - lastTry < 2500) return;
+    // LinkedIn's own "Load more" button, shown when the page is too short to scroll: press it when it's on screen or within a screen below
+    const more = [...document.querySelectorAll(FEED + ' button')].find(x => /^Load more( posts)?$/i.test(x.textContent.trim()));
+    if (more) { const r = more.getBoundingClientRect(); if (r.height && r.top < innerHeight + vh) { lastTry = now; tries++; more.click(); return; } }
     if (se.scrollTop + vh < h - vh * 1.5 || !document.querySelector('.lic-bar')) return;
     lastTry = now; tries++;
     const y = se.scrollTop;
