@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      72
+// @version      73
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -20,9 +20,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '72';
+  root.dataset.feedCleaner = '73';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 72, NAME = 'Feed Cleaner';
+  const VER = 73, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1173,7 +1173,18 @@
   };
   // ================= LinkedIn (one page layout for phone and computer; only where the controls sit differs) =================
   const linkedin = () => {
-  const opt = loadOpt('lic-settings', { reactions: true, comments: true, others: true, sidebar: true, widen: true, share: true, debug: false });
+  const opt = loadOpt('lic-settings', { network: true, reactions: true, comments: true, others: true, sidebar: true, widen: true, share: true, debug: false });
+  // ---- open the Network feed (connections and people you follow) instead of "For you" when you arrive at LinkedIn's feed ----
+  // Only on arrival from outside LinkedIn (typed address, bookmark, new tab, refresh), so clicking For you inside LinkedIn
+  // still shows it.  Skipped if we already did it in the last 10 seconds, so it can't cause a reload loop.
+  const fromLinkedIn = /^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//.test(document.referrer);
+  if (opt.network && !fromLinkedIn && /^\/feed\/(foryou\/?)?$/.test(location.pathname)) {
+    let last = 0;
+    try { last = +sessionStorage.getItem('lic-network-at') || 0; sessionStorage.setItem('lic-network-at', Date.now()); } catch (e) {}
+    if (Date.now() - last > 10000) { location.replace('/feed/network/'); return; }
+  }
+  // the list of posts: "For you" and "Network" name theirs differently
+  const FEED = ':is([data-testid="mainFeed"],[data-testid="NetworkFeedListCollection"])';
   let ui = null;
   const show = () => ui.show(), place = () => ui.place();
   // phone layout: controls go bottom-right; on a computer LinkedIn's messaging bar is there, so they go bottom-left
@@ -1217,7 +1228,7 @@
     if (!id) return;
     seen[id] = 1;
     const x = card.querySelector('button[aria-label^="Hide post by"]');
-    if (!x) return; // not drawn yet
+    if (!x) { if (/FeedType_NETWORK_FEED$/.test(card.id) && card.querySelector('button[aria-label^="Open control menu"]')) card.setAttribute(DONE, 'plain'); return; } // Network posts have no Hide button and are all from people you follow: count them, keep them.  Otherwise not drawn yet
     const anchor = card.querySelector('[data-sdui-anchor-id^="feed-header-"]');
     const p = anchor && anchor.closest('p');
     const who = author(card, p);
@@ -1298,7 +1309,7 @@
     }, true);
   };
   // [setting, label, parent setting for an indented sub-option, computer only, tooltip]
-  const OPTIONS = [['reactions', 'Hide posts others reacted to'], ['comments', 'Hide posts others commented on'], ['others', 'Hide posts from randos', '', 0, 'People you’re not connected to (2nd and 3rd+), even when none of your connections reacted'], ['sidebar', 'Hide ads in the right column', '', 1], ['widen', 'Widen the feed into that space', 'sidebar', 1], ['debug', 'Debug labels']];
+  const OPTIONS = [['network', 'Open the Network feed', '', 0, 'Your connections and people you follow, in place of LinkedIn’s “For you” picks'], ['reactions', 'Hide posts others reacted to'], ['comments', 'Hide posts others commented on'], ['others', 'Hide posts from randos', '', 0, 'People you’re not connected to (2nd and 3rd+), even when none of your connections reacted'], ['sidebar', 'Hide ads in the right column', '', 1], ['widen', 'Widen the feed into that space', 'sidebar', 1], ['debug', 'Debug labels']];
   // ---- right column (computer): hide its ads; optionally drop the whole column and widen the feed into the space ----
   const rail = () => {
     const ra = document.querySelector('aside[aria-label="Aside"]'), sec = document.querySelector('section[aria-label="Primary content"]');
@@ -1326,7 +1337,7 @@
     // widened: the text uses the extra room, but pictures and videos keep their old size (centered) instead of growing taller
     if (wide && +sec.dataset.licW > 0) {
       const textLen = el => (el.innerText || '').replace(/\s+/g, '').length;
-      document.querySelectorAll('[data-testid="mainFeed"] [id^="expanded"] img, [data-testid="mainFeed"] [id^="expanded"] video').forEach(m => {
+      document.querySelectorAll(FEED + ' [id^="expanded"] img, ' + FEED + ' [id^="expanded"] video').forEach(m => {
         const card = m.closest('[role="listitem"]'); if (!card || m.closest('[data-lic-media]')) return;
         const mw = m.getBoundingClientRect().width;
         if (mw < card.getBoundingClientRect().width * 0.9) return; // only full-width media (not loaded yet, or a small thumbnail: skip)
@@ -1372,7 +1383,7 @@
     [gear, panel, box].forEach(e => { e.style.visibility = onFeed ? '' : 'hidden'; });
     if (!onFeed) panel.style.display = 'none';
     if (onFeed) {
-      document.querySelectorAll('[data-testid="mainFeed"] [id^="expanded"]:not([' + DONE + '])').forEach(check);
+      document.querySelectorAll(FEED + ' [id^="expanded"]:not([' + DONE + '])').forEach(check);
       document.querySelectorAll('[componentkey^="feed.confirmation_confirmation-"]:not([' + DONE + '])').forEach(compact);
       rail();
     }
