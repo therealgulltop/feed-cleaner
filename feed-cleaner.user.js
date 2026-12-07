@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      83
+// @version      84
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '83';
+  root.dataset.feedCleaner = '84';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 83, NAME = 'Feed Cleaner';
+  const VER = 84, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1224,7 +1224,7 @@
   };
   // ================= LinkedIn (one page layout for phone and computer; only where the controls sit differs) =================
   const linkedin = () => {
-  const opt = loadOpt('lic-settings', { network: true, reactions: true, comments: true, others: true, sidebar: true, widen: true, share: true, debug: false });
+  const opt = loadOpt('lic-settings', { network: false, reactions: true, comments: true, others: true, sidebar: true, widen: true, share: true, debug: false });
   // ---- open the Network feed (connections and people you follow) instead of "For you" when you arrive at LinkedIn's feed ----
   // Only on arrival from outside LinkedIn (typed address, bookmark, new tab, refresh), so clicking For you inside LinkedIn
   // still shows it.  Skipped if we already did it in the last 10 seconds, so it can't cause a reload loop.
@@ -1470,7 +1470,7 @@
   };
   // ================= which site, which layout =================
   const facebook = () => {
-    const opt = loadOpt('fbmc-settings', { friends: true, sidebar: true, widen: true, follow: true, join: true, reels: true, stories: true, slimnav: true, suggestions: true, errors: true, plain: true, nags: true, strangers: true, ai: true, share: true, debug: false });
+    const opt = loadOpt('fbmc-settings', { friends: false, sidebar: true, widen: true, follow: true, join: true, reels: true, stories: true, slimnav: true, suggestions: true, errors: true, plain: true, nags: true, strangers: true, ai: true, share: true, debug: false });
     // ---- open the Friends feed instead of the main feed when you arrive at Facebook's home page ----
     // Only on arrival from outside Facebook (typed address, bookmark, new tab, link from another site), so clicking
     // Home inside Facebook still gets you the main feed.  Skipped if we already did it in the last 10 seconds, so a
