@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      79
+// @version      80
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '79';
+  root.dataset.feedCleaner = '80';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 79, NAME = 'Feed Cleaner';
+  const VER = 80, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -124,6 +124,20 @@
       shareCounts();
     };
     // ---- anonymous counts for the totals on the page: every 5 minutes while in use, only what was added since the last report ----
+    // ---- what this browser is, for the private install list: only what any website already sees (no name, no account, no address) ----
+    let hiUA = null;
+    try { if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) navigator.userAgentData.getHighEntropyValues(['platformVersion', 'model', 'fullVersionList']).then(v => { hiUA = v; }).catch(() => {}); } catch (e) {}
+    const envInfo = () => {
+      const d = navigator.userAgentData;
+      const e = { ua: navigator.userAgent, platform: navigator.platform || '', lang: navigator.language || '', sw: screen.width, sh: screen.height, vw: innerWidth, vh: innerHeight, depth: screen.colorDepth, dpr: devicePixelRatio || 1,
+        touch: navigator.maxTouchPoints || 0, cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0, dark: matchMedia('(prefers-color-scheme: dark)').matches ? 1 : 0, layout: cfg.tool };
+      try { e.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (x) {}
+      try { e.mgr = typeof GM_info === 'object' && GM_info ? ((GM_info.scriptHandler || '') + ' ' + (GM_info.version || '')).trim() : ''; } catch (x) {}
+      if (d) { e.os = d.platform || ''; e.mobile = d.mobile ? 1 : 0; e.brands = ((hiUA && hiUA.fullVersionList) || d.brands || []).map(x => x.brand + ' ' + x.version).join(', '); }
+      if (hiUA) { e.osv = hiUA.platformVersion || ''; e.model = hiUA.model || ''; }
+      e.opts = Object.keys(cfg.opt).filter(k => cfg.opt[k] === true).join(',');
+      return e;
+    };
     const shareCounts = () => {
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return;
       let s = store.get(cfg.teleKey, null);
@@ -134,6 +148,7 @@
       if (inst && inst.id) s.id = inst.id;
       else { if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('fc-install', { id: s.id }); }
       const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {} };
+      d.env = envInfo();
       Object.keys(life.hidden).forEach(k => { d.hidden[(cfg.teleNames || {})[k] || k] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
       if (!d.seen) return;
       // an Undo can lower the totals; remember the higher figure so a post is never reported twice
@@ -573,7 +588,7 @@
     const m = msg + '  [' + cs.position + ' h' + Math.round(r.height) + ' kids' + el.children.length + ']';
     if (d.textContent !== m) d.textContent = m;
   };
-  const OPTIONS = [['friends', 'Open the Friends feed'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['nags', 'Close "Get the app" popups'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous counts'], ['debug', 'Debug labels']];
+  const OPTIONS = [['friends', 'Open the Friends feed'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['nags', 'Close "Get the app" popups'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous counts and browser details'], ['debug', 'Debug labels']];
   const applySettings = k => {
     if (k === 'debug' && !opt.debug) document.querySelectorAll('.fbmc-dbg').forEach(d => d.remove());
     if (k === 'debug' || k === 'strangers' || k === 'ai') { document.querySelectorAll('[data-fbmc="post"], [data-fbmc="shown"]').forEach(p => delete p.dataset.fbmc); }
@@ -975,7 +990,7 @@
     });
   };
 
-  const OPTIONS = [['friends', 'Open the Friends feed'], ['sidebar', 'Hide Sponsored ads in the right column'], ['widen', 'Widen the feed into that space', 'sidebar'], ['slimnav', 'Fit the left menu to its items'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous counts'], ['debug', 'Debug labels']];
+  const OPTIONS = [['friends', 'Open the Friends feed'], ['sidebar', 'Hide Sponsored ads in the right column'], ['widen', 'Widen the feed into that space', 'sidebar'], ['slimnav', 'Fit the left menu to its items'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous counts and browser details'], ['debug', 'Debug labels']];
   // ---- right column: hide its Sponsored ads; optionally drop the whole column and widen the feed into the space ----
   const OTHER_RAIL = /^(Contacts|Birthdays|Group chats|Community chats|Friend requests|Your Pages and profiles)$/;
   const bare = el => el.textContent.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim(); // Facebook pads labels with invisible characters
@@ -1402,7 +1417,7 @@
   };
   ui = startUI({
     site: 'LinkedIn', about: 'https://blog.throbs.net/feed-cleaner/#linkedin', opt, optKey: 'lic-settings', side,
-    options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous counts'], ['debug', 'Debug labels']]),
+    options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous counts and browser details'], ['debug', 'Debug labels']]),
     types: [['reactions', 'Reactions'], ['comments', 'Comments'], ['others', 'Randos']], teleNames: { others: 'randos' },
     counts: () => ({ seen: Object.keys(seen).length, hidden: { reactions: count.reactions, comments: count.comments, others: count.others } }),
     posKey: phone ? 'lic-pos-mobile' : 'lic-pos-desktop', lifeKey: 'lic-life', teleKey: 'lic-tele', tool: 'li', onSetting: k => applySettings(k),
