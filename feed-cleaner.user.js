@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      82
+// @version      83
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '82';
+  root.dataset.feedCleaner = '83';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 82, NAME = 'Feed Cleaner';
+  const VER = 83, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -48,29 +48,6 @@
       try { localStorage.setItem(k, s); } catch (e) {}
       if (GMOK) try { GM_setValue(k, s); } catch (e) {}
     },
-  };
-  // ---- hands-free scrolling, for demos and testing.  Off for everyone unless switched on by adding #fc-auto=on to the
-  // address (off again with #fc-auto=off).  It keeps jumping to the bottom of the feed, and when the feed stops growing it
-  // loads the feed afresh.  Being part of the script, it carries on after every reload.
-  const AUTO = (() => {
-    const m = /[#&]fc-auto=(on|off)/.exec(location.hash);
-    if (m) { store.set('fc-auto', m[1] === 'on'); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
-    return store.get('fc-auto', false) === true;
-  })();
-  const autoRun = feed => {
-    if (!AUTO) return;
-    let lastH = 0, lastGrow = Date.now();
-    setInterval(() => {
-      if (document.hidden) return;
-      if (location.pathname + location.search !== feed) { location.assign(feed); return; }
-      const ws = document.querySelector('main#workspace'), se = ws && ws.scrollHeight > ws.clientHeight ? ws : document.scrollingElement;
-      const h = se.scrollHeight, now = Date.now();
-      se.scrollTop = h;
-      const more = [...document.querySelectorAll('main button')].find(x => /^Load more( posts)?$/i.test(x.textContent.trim()));
-      if (more) more.click();
-      if (h !== lastH) { lastH = h; lastGrow = now; return; }
-      if (now - lastGrow > 30000) location.assign(feed); // nothing new for 30 seconds: the feed has run out
-    }, 3000);
   };
   const loadOpt = (key, defaults) => Object.assign({}, defaults, store.get(key, {}));
   // every element is built with createElement: LinkedIn refuses innerHTML (Trusted Types)
@@ -1252,12 +1229,11 @@
   // Only on arrival from outside LinkedIn (typed address, bookmark, new tab, refresh), so clicking For you inside LinkedIn
   // still shows it.  Skipped if we already did it in the last 10 seconds, so it can't cause a reload loop.
   const fromLinkedIn = /^https:\/\/([a-z0-9-]+\.)*linkedin\.com\//.test(document.referrer);
-  if (opt.network && !AUTO && !fromLinkedIn && /^\/feed\/(foryou\/?)?$/.test(location.pathname)) {
+  if (opt.network && !fromLinkedIn && /^\/feed\/(foryou\/?)?$/.test(location.pathname)) {
     let last = 0;
     try { last = +sessionStorage.getItem('lic-network-at') || 0; sessionStorage.setItem('lic-network-at', Date.now()); } catch (e) {}
     if (Date.now() - last > 10000) { location.replace('/feed/network/'); return; }
   }
-  autoRun('/feed/foryou/');
   // the list of posts: "For you" and "Network" name theirs differently
   const FEED = ':is([data-testid="mainFeed"],[data-testid="NetworkFeedListCollection"])';
   let ui = null;
@@ -1500,13 +1476,12 @@
     // Home inside Facebook still gets you the main feed.  Skipped if we already did it in the last 10 seconds, so a
     // site that drops the filter can't cause a reload loop.
     const fromFacebook = /^https:\/\/([a-z0-9-]+\.)*facebook\.com\//.test(document.referrer);
-    if (opt.friends && !AUTO && !fromFacebook && location.pathname === '/' && !/[?&](filter|sk)=/.test(location.search)) {
+    if (opt.friends && !fromFacebook && location.pathname === '/' && !/[?&](filter|sk)=/.test(location.search)) {
       let last = 0;
       try { last = +sessionStorage.getItem('fbc-friends-at') || 0; sessionStorage.setItem('fbc-friends-at', Date.now()); } catch (e) {}
       if (Date.now() - last > 10000) { location.replace('/?filter=friends&sk=h_chr'); return; }
     }
     // Facebook serves two different pages: the phone layout marks its blocks with data-mcomponent, the computer layout has a banner and a main region
-    autoRun('/');
     let tries = 0;
     const pick = () => {
       if (document.querySelector('[data-mcomponent]')) return fbPhone(opt);
