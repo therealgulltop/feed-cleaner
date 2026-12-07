@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      78
+// @version      79
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '78';
+  root.dataset.feedCleaner = '79';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 78, NAME = 'Feed Cleaner';
+  const VER = 79, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -152,7 +152,7 @@
     let statTab = 0; // 0 = this session, 1 = total
     const NUM = 'font-variant-numeric:tabular-nums';
     const drawStats = c => {
-      const src = statTab ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]), hid = vals.reduce((a, b) => a + b, 0);
+      const src = statTab ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
       const note = statTab && cfg.note ? cfg.note() : '';
       const sig = [statTab, src.seen, src.plain, life.since, note].concat(vals).join('|');
       if (stats.dataset.v === sig) return;
@@ -163,11 +163,13 @@
         s.setAttribute('role', 'tab'); s.dataset.tab = i; tabs.appendChild(s);
       });
       const grid = el('div', 'display:grid;grid-template-columns:1fr auto;gap:1px 14px;' + NUM);
-      cfg.types.forEach(([, label], i) => grid.append(el('span', '', label), el('span', 'text-align:right', vals[i].toLocaleString())));
-      const tot = el('div', 'display:flex;justify-content:space-between;gap:14px;border-top:1px solid #3e4042;margin-top:4px;padding-top:4px;' + NUM);
-      tot.append(el('span', '', 'Hidden ' + hid.toLocaleString() + ' of ' + src.seen.toLocaleString() + ' posts'), el('span', '', (src.seen ? Math.round(100 * hid / src.seen) : 0) + '%'));
+      // same rows and wording as the totals on the Feed Cleaner page; a removed background is one more kind of cleaning
+      const rows = cfg.types.map(([, label], i) => [label, vals[i]]);
+      if ('plain' in cfg.counts()) rows.push(['Backgrounds removed', src.plain || 0]);
+      rows.forEach(([label, n]) => grid.append(el('span', '', label), el('span', 'text-align:right', n.toLocaleString())));
+      const tot = el('div', 'display:flex;justify-content:space-between;gap:14px;border-top:1px solid #3e4042;margin-top:4px;padding-top:4px;font-weight:700;font-size:15px;' + NUM);
+      tot.append(el('span', '', 'Total cleaned'), el('span', '', rows.reduce((a, r) => a + r[1], 0).toLocaleString()));
       stats.replaceChildren(tabs, grid, tot);
-      if ('plain' in cfg.counts()) stats.appendChild(el('div', 'color:#b0b3b8;' + NUM, 'Backgrounds removed ' + src.plain.toLocaleString()));
       if (statTab) stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'In this browser since ' + new Date(life.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })));
       if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
     };
@@ -555,7 +557,7 @@
     bar.style.position = 'relative'; bar.style.zIndex = '10'; // above any tap layer Facebook puts over the post (and below our own tap targets)
     post.prepend(bar);
   };
-  const LABEL = { ad: 'Ad hidden', follow: 'Suggestion hidden', join: 'Group suggestion hidden', reels: 'Reels hidden', suggestions: 'Suggestions hidden', strangers: 'Not someone you follow', ai: 'AI content hidden' };
+  const LABEL = { ad: 'Ad cleaned', follow: 'Suggestion cleaned', join: 'Group suggestion cleaned', reels: 'Reels cleaned', suggestions: 'Suggestions cleaned', strangers: 'Rando cleaned', ai: 'AI content cleaned' };
   const act = (post, kind, name) => {
     post.dataset.fbmcKind = kind;
     if (!enabled(kind)) { post.dataset.fbmc = 'off'; return; }
@@ -583,7 +585,7 @@
   };
   ui = startUI({
     site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'right',
-    types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Not someone you follow'], ['ai', 'AI content'], ['reels', 'Reels']],
+    types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts, plain: plained, hidden: { ads, suggestions: sugg, strangers, ai, reels } }),
     note: knownText, posKey: 'fbc-pos-mobile', lifeKey: 'fbc-life-mobile', teleKey: 'fbc-tele-mobile', tool: 'fb-mobile', onSetting: k => applySettings(k),
   });
@@ -954,15 +956,15 @@
       const hs = [...slot.querySelectorAll('h2,h3,h4')].map(h => h.textContent.trim());
       const first = (slot.innerText || '').trim().split('\n')[0] || '';
       let kind = '', label = '', sub = '';
-      if (hs.some(h => REELS.test(h))) { kind = 'reels'; label = 'Reels hidden'; }
+      if (hs.some(h => REELS.test(h))) { kind = 'reels'; label = 'Reels cleaned'; }
       // a Stories tray dropped into the feed: its "Stories" heading is a plain span next to a book icon titled Stories
       // (the tray at the top of the feed, with Create story, stays)
-      else if ((hs.some(h => STORIES.test(h)) || STORIES.test(first) || [...slot.querySelectorAll('svg title, span')].some(x => !x.childElementCount && STORIES.test(bare(x)))) && !slot.querySelector('[aria-label="Create story"]')) { kind = 'stories'; label = 'Stories hidden'; }
+      else if ((hs.some(h => STORIES.test(h)) || STORIES.test(first) || [...slot.querySelectorAll('svg title, span')].some(x => !x.childElementCount && STORIES.test(bare(x)))) && !slot.querySelector('[aria-label="Create story"]')) { kind = 'stories'; label = 'Stories cleaned'; }
       else if (SUGG_BLOCK.test(first) || hs.some(h => SUGG_BLOCK.test(h)) || slot.querySelector('[aria-label="Suggested for you"]')) {
-        kind = 'suggestions'; label = 'Suggestions hidden';
+        kind = 'suggestions'; label = 'Suggestions cleaned';
         sub = (hs.find(h => SUGG_BLOCK.test(h)) || (SUGG_BLOCK.test(first) ? first : '') || 'Suggested for you').match(/^[^\d]*/)[0].trim();
       }
-      else if (/Something went wrong/i.test(slot.innerText || '')) { kind = 'errors'; label = 'Error tile hidden'; }
+      else if (/Something went wrong/i.test(slot.innerText || '')) { kind = 'errors'; label = 'Error tile cleaned'; }
       if (!kind) return;
       if (!slot.dataset.fbcdCounted) { slot.dataset.fbcdCounted = 1; if (kind === 'reels') reels++; else if (kind === 'suggestions' || kind === 'stories') blocks++; }
       slot.dataset.fbcdKind = kind;
@@ -1106,7 +1108,7 @@
   };
   ui = startUI({
     site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
-    types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Not someone you follow'], ['ai', 'AI content'], ['reels', 'Reels']],
+    types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts.size + blocks + reels, plain: plained, hidden: { ads: ads.size, suggestions: sugg.size + blocks, strangers: strangers.size, ai: ai.size, reels } }),
     note: K.knownText, posKey: 'fbc-pos-desktop', lifeKey: 'fbc-life-desktop', teleKey: 'fbc-tele-desktop', tool: 'fb-desktop', onSetting: k => applySettings(k),
   });
@@ -1185,7 +1187,7 @@
       [...slot.children].forEach(k => { if (k !== mine && !k.classList.contains('fbcd-bar') && !('fbcdDisp' in k.dataset)) { k.dataset.fbcdDisp = k.style.display; k.style.display = 'none'; } });
       if (mine) return;
       const why = slot.dataset.fbcdWhy || (/Ad hidden|won.t see this ad/i.test(slot.textContent) ? 'ad' : '');
-      const bar = makeBar(palette(), { ad: 'Ad hidden', follow: 'Suggestion hidden', join: 'Group suggestion hidden', strangers: 'Not someone you follow', ai: 'AI content hidden' }[why] || 'Post hidden', slot.dataset.adhint, () => {
+      const bar = makeBar(palette(), { ad: 'Ad cleaned', follow: 'Suggestion cleaned', join: 'Group suggestion cleaned', strangers: 'Rando cleaned', ai: 'AI content cleaned' }[why] || 'Post cleaned', slot.dataset.adhint, () => {
         bar.remove();
         slot.querySelectorAll(':scope > [data-fbcd-disp]').forEach(k => { k.style.display = k.dataset.fbcdDisp || ''; delete k.dataset.fbcdDisp; });
         if (undo) undo.click(); else slot.dataset.fbcdOpen = '1';
@@ -1325,7 +1327,7 @@
     kids.forEach(k => { k.dataset.licDisp = k.style.display; k.style.display = 'none'; });
     const saved = { padding: panelEl.style.padding, background: panelEl.style.background, border: panelEl.style.border };
     panelEl.style.padding = '0'; panelEl.style.background = 'transparent'; panelEl.style.border = '0';
-    const bar = makeBar(c, 'Post hidden', label, () => {
+    const bar = makeBar(c, 'Post cleaned', label, () => {
       bar.remove();
       kids.forEach(k => { k.style.display = k.dataset.licDisp || ''; delete k.dataset.licDisp; });
       Object.assign(panelEl.style, saved);
