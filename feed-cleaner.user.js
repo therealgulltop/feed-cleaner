@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      77
+// @version      78
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '77';
+  root.dataset.feedCleaner = '78';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 77, NAME = 'Feed Cleaner';
+  const VER = 78, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -129,7 +129,10 @@
       let s = store.get(cfg.teleKey, null);
       s = Object.assign({ at: 0, id: '', seen: 0, plain: 0 }, s, { hidden: Object.assign({}, s && s.hidden) });
       if (Date.now() - s.at < REPORT) return;
-      if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); // random, tied to nothing
+      // one install number per browser, shared by every site: random, tied to nothing, and kept in the saved copy so a site wiping its own storage can't change it
+      const inst = store.get('fc-install', null);
+      if (inst && inst.id) s.id = inst.id;
+      else { if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('fc-install', { id: s.id }); }
       const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {} };
       Object.keys(life.hidden).forEach(k => { d.hidden[(cfg.teleNames || {})[k] || k] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
       if (!d.seen) return;
@@ -166,7 +169,7 @@
       stats.replaceChildren(tabs, grid, tot);
       if ('plain' in cfg.counts()) stats.appendChild(el('div', 'color:#b0b3b8;' + NUM, 'Backgrounds removed ' + src.plain.toLocaleString()));
       if (statTab) stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'In this browser since ' + new Date(life.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })));
-      if (note) stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;max-width:260px', note));
+      if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
     };
     const show = () => {
       const c = now();
@@ -393,7 +396,7 @@
   };
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   // the list's size and age, shown at the foot of the breakdown's Total tab
-  const knownText = () => !opt.strangers ? '' : knownBusy ? 'Updating your list...' : !known ? 'List not loaded yet' : known.error ? 'List update failed (' + known.error + ')' : known.friends + ' friends, ' + (known.following === null ? '? ' : known.following + ' ') + 'followed' + (known.groups ? ', ' + known.groups + ' groups' : '') + ' · ' + ago(known.at) + (known.followErr ? ' (followed list failed: ' + known.followErr + ')' : '');
+  const knownText = () => !opt.strangers ? '' : knownBusy ? 'Updating your list...' : !known ? 'List not loaded yet' : known.error ? 'List update failed (' + known.error + ')' : known.friends + ' friends, ' + (known.following === null ? '? ' : known.following + ' ') + 'followed' + (known.groups ? ', ' + known.groups + ' groups' : '') + '\n' + 'Updated ' + ago(known.at) + (known.followErr ? ' (followed list failed: ' + known.followErr + ')' : '');
   // fetch the list on its own: when it's missing or a day old, or 30 minutes after a failed try.
   // Its age is shared by every tab, so opening Facebook again doesn't fetch it again.
   const autoKnown = () => {
