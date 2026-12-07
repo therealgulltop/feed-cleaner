@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      80
+// @version      81
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '80';
+  root.dataset.feedCleaner = '81';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 80, NAME = 'Feed Cleaner';
+  const VER = 81, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -166,6 +166,7 @@
     const stats = el('div', 'position:fixed;z-index:10000;display:none;box-sizing:border-box;min-width:230px;max-width:calc(100vw - 8px);padding:6px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:12px/1.5 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6)');
     let statTab = 0; // 0 = this session, 1 = total
     const NUM = 'font-variant-numeric:tabular-nums';
+    const T0 = Date.now(); // when this page's count started
     const drawStats = c => {
       const src = statTab ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
       const note = statTab && cfg.note ? cfg.note() : '';
@@ -185,7 +186,9 @@
       const tot = el('div', 'display:flex;justify-content:space-between;gap:14px;border-top:1px solid #3e4042;margin-top:4px;padding-top:4px;font-weight:700;font-size:15px;' + NUM);
       tot.append(el('span', '', 'Total cleaned'), el('span', '', rows.reduce((a, r) => a + r[1], 0).toLocaleString()));
       stats.replaceChildren(tabs, grid, tot);
-      if (statTab) stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'In this browser since ' + new Date(life.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })));
+      // both tabs end the same way: when their count started (this page load, or the first count in this browser), as a full date and time
+      const from = new Date(statTab ? life.since : T0);
+      stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
       if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
     };
     const show = () => {
