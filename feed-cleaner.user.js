@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      75
+// @version      76
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '75';
+  root.dataset.feedCleaner = '76';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 75, NAME = 'Feed Cleaner';
+  const VER = 76, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1050,11 +1050,12 @@
     if (!labels.length) return;
     const need = Math.ceil(Math.max(...labels.map(x => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().right - L; }))) + 24;
     if (need < 100 || need > 360) return;
-    if (nav.dataset.fbcdNav === String(need)) return;
+    // the menu sits in a fixed or sticky box with its own 360px width, which would cover the feed; Facebook can redraw that box, so check it every time
+    const boxes = () => [...nav.querySelectorAll('div:not([data-fbcd-navfix])')].filter(d => /^(fixed|sticky)$/.test(getComputedStyle(d).position)).forEach(d => { d.style.width = d.style.maxWidth = need + 'px'; d.dataset.fbcdNavfix = '1'; });
+    if (nav.dataset.fbcdNav === String(need)) { boxes(); return; }
     undo();
     nav.style.flex = '0 0 ' + need + 'px'; nav.style.width = nav.style.maxWidth = nav.style.minWidth = need + 'px'; nav.dataset.fbcdNav = need;
-    // some views hold the menu in a fixed-position box with its own 360px width
-    [...nav.querySelectorAll('div')].filter(d => getComputedStyle(d).position === 'fixed').forEach(d => { d.style.width = d.style.maxWidth = need + 'px'; d.dataset.fbcdNavfix = '1'; });
+    boxes();
   };
 
   // ---- text posts on a colored/picture background: show the words as a normal post instead ----
