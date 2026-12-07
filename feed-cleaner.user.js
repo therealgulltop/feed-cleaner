@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      76
+// @version      77
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '76';
+  root.dataset.feedCleaner = '77';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 76, NAME = 'Feed Cleaner';
+  const VER = 77, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1038,6 +1038,14 @@
 
   // ---- left menu: Facebook gives it a fixed 360px; shrink it to its longest top item so the feed gets the room ----
   const fitNav = () => {
+    // On a narrower window Facebook drops the left menu to keep room for the right column.  With that column gone and the
+    // menu fitted to its items there is room for it again, so bring it back (it sits beside the feed, as a sibling of main).
+    const hid = [...document.querySelectorAll('[role="navigation"]')].find(n => (n.dataset.fbcdNavshow || getComputedStyle(n).display === 'none') && n.parentElement && [...n.parentElement.children].some(c => c.getAttribute('role') === 'main'));
+    if (hid) {
+      const want = opt.slimnav && opt.sidebar && opt.widen && innerWidth >= 760;
+      if (want && !hid.dataset.fbcdNavshow) { hid.style.display = 'flex'; hid.dataset.fbcdNavshow = '1'; }
+      else if (!want && hid.dataset.fbcdNavshow) { hid.style.display = ''; delete hid.dataset.fbcdNavshow; }
+    }
     const nav = [...document.querySelectorAll('[role="navigation"]')].find(n => n.getBoundingClientRect().left < 50 && n.getBoundingClientRect().height > 200);
     if (!nav) return;
     const undo = () => { [nav, ...nav.querySelectorAll('[data-fbcd-navfix]')].forEach(e => { e.style.flex = e.style.width = e.style.maxWidth = e.style.minWidth = ''; delete e.dataset.fbcdNavfix; }); delete nav.dataset.fbcdNav; };
