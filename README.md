@@ -1,6 +1,6 @@
 # Feed Cleaner
 
-One userscript that hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a computer or a phone.  It replaces FB Cleaner and LI Cleaner.
+One userscript that hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a computer or a phone.
 
 - **Install:** https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js (needs Tampermonkey)
 - **About, setup steps and totals:** https://blog.throbs.net/feed-cleaner/
