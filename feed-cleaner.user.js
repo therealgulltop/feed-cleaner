@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      70
+// @version      71
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -20,9 +20,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '70';
+  root.dataset.feedCleaner = '71';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 70, NAME = 'Feed Cleaner';
+  const VER = 71, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -560,7 +560,7 @@
     tick();
   };
   ui = startUI({
-    site: 'Facebook', about: 'https://blog.throbs.net/fb-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'right',
+    site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'right',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Not someone you follow'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts, plain: plained, hidden: { ads, suggestions: sugg, strangers, ai, reels } }),
     note: knownText, posKey: 'fbc-pos-mobile', lifeKey: 'fbc-life-mobile', teleKey: 'fbc-tele-mobile', tool: 'fb-mobile', onSetting: k => applySettings(k),
@@ -1074,7 +1074,7 @@
     tick();
   };
   ui = startUI({
-    site: 'Facebook', about: 'https://blog.throbs.net/fb-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
+    site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Not someone you follow'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts.size + blocks + reels, plain: plained, hidden: { ads: ads.size, suggestions: sugg.size + blocks, strangers: strangers.size, ai: ai.size, reels } }),
     note: K.knownText, posKey: 'fbc-pos-desktop', lifeKey: 'fbc-life-desktop', teleKey: 'fbc-tele-desktop', tool: 'fb-desktop', onSetting: k => applySettings(k),
@@ -1357,7 +1357,7 @@
     tick();
   };
   ui = startUI({
-    site: 'LinkedIn', about: 'https://blog.throbs.net/li-cleaner/', opt, optKey: 'lic-settings', side,
+    site: 'LinkedIn', about: 'https://blog.throbs.net/feed-cleaner/#linkedin', opt, optKey: 'lic-settings', side,
     options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous counts'], ['debug', 'Debug labels']]),
     types: [['reactions', 'Reactions'], ['comments', 'Comments'], ['others', 'Randos']], teleNames: { others: 'randos' },
     counts: () => ({ seen: Object.keys(seen).length, hidden: { reactions: count.reactions, comments: count.comments, others: count.others } }),
