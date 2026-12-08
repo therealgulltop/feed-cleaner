@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      86
+// @version      87
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '86';
+  root.dataset.feedCleaner = '87';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 86, NAME = 'Feed Cleaner';
+  const VER = 87, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1024,7 +1024,7 @@
   const media = wide => {
     const main = document.querySelector('[role="main"]');
     if (!wide || !main || !feedW) {
-      document.querySelectorAll('[data-fbcd-pt]').forEach(e => { e.style.paddingTop = e.dataset.fbcdPt; e.style.width = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdPt; });
+      document.querySelectorAll('[data-fbcd-pt]').forEach(e => { e.style.paddingTop = e.dataset.fbcdPt; e.style.aspectRatio = e.style.maxWidth = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdPt; });
       document.querySelectorAll('[data-fbcd-zoom]').forEach(e => { e.style.zoom = ''; delete e.dataset.fbcdZoom; });
       document.querySelectorAll('[data-fbcd-vw]').forEach(e => { e.style.maxWidth = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdVw; });
       return;
@@ -1036,9 +1036,11 @@
       slot.querySelectorAll('[style*="padding-top"]').forEach(e => {
         const m = /^(?:calc\()?([\d.]+)%\)?$/.exec(e.style.paddingTop);
         if (!m || !e.querySelector('img,video') || e.parentElement.getBoundingClientRect().width < sw * 0.9) return; // only boxes as wide as the feed; narrower ones are sized by screen height
+        // a ratio box instead of a fixed height, so it still shrinks with a narrower window, like Facebook's own
         e.dataset.fbcdPt = e.style.paddingTop;
-        e.style.paddingTop = (parseFloat(m[1]) / 100 * feedW) + 'px';
-        e.style.width = feedW + 'px'; e.style.marginLeft = e.style.marginRight = 'auto';
+        e.style.paddingTop = '0';
+        e.style.aspectRatio = String(100 / parseFloat(m[1]));
+        e.style.maxWidth = feedW + 'px'; e.style.marginLeft = e.style.marginRight = 'auto';
       });
       // full-width videos: the player gets a fixed pixel size from the feed width; scale it and its same-height wrappers back down
       slot.querySelectorAll('video').forEach(v => {
