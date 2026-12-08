@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      85
+// @version      86
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '85';
+  root.dataset.feedCleaner = '86';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 85, NAME = 'Feed Cleaner';
+  const VER = 86, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1026,6 +1026,7 @@
     if (!wide || !main || !feedW) {
       document.querySelectorAll('[data-fbcd-pt]').forEach(e => { e.style.paddingTop = e.dataset.fbcdPt; e.style.width = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdPt; });
       document.querySelectorAll('[data-fbcd-zoom]').forEach(e => { e.style.zoom = ''; delete e.dataset.fbcdZoom; });
+      document.querySelectorAll('[data-fbcd-vw]').forEach(e => { e.style.maxWidth = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdVw; });
       return;
     }
     main.querySelectorAll('[data-virtualized]').forEach(slot => {
@@ -1043,7 +1044,15 @@
       slot.querySelectorAll('video').forEach(v => {
         let box = null;
         for (let e = v; e && e !== slot; e = e.parentElement) if (/px$/.test(e.style.height) && e.style.width) { box = e; break; }
-        if (!box || parseFloat(box.style.width) < sw * 0.85) return; // narrow (portrait) players are capped by height, not the feed width
+        if (!box) { // a player that just stretches to the feed's width (shared videos): cap its box at the old feed width, like photos
+          let top = null;
+          const vr = v.getBoundingClientRect();
+          if (vr.width < sw * 0.85) return;
+          for (let e = v; e && e !== slot; e = e.parentElement) { const r = e.getBoundingClientRect(); if (Math.abs(r.height - vr.height) <= 3 && r.width >= sw * 0.85) top = e; else if (top) break; }
+          if (top && top.style.maxWidth !== feedW + 'px') { top.style.maxWidth = feedW + 'px'; top.style.marginLeft = top.style.marginRight = 'auto'; top.dataset.fbcdVw = '1'; }
+          return;
+        }
+        if (parseFloat(box.style.width) < sw * 0.85) return; // narrow (portrait) players are capped by height, not the feed width
         let outer = outerOf.get(box);
         if (!outer || !outer.isConnected || !outer.contains(box)) {
           outer = box;
