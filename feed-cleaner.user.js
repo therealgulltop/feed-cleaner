@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      87
+// @version      88
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '87';
+  root.dataset.feedCleaner = '88';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 87, NAME = 'Feed Cleaner';
+  const VER = 88, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1011,7 +1011,11 @@
     document.querySelectorAll('[data-fbcd-rail]').forEach(r => { if (!wide || r !== c) { r.style.display = ''; delete r.dataset.fbcdRail; } });
     const main = document.querySelector('[role="main"]');
     if (wide && main) {
-      if (!main.dataset.fbcdWide) { const s0 = main.querySelector('[data-virtualized]'); feedW = s0 ? s0.getBoundingClientRect().width : 0; }
+      if (!main.dataset.fbcdWide) { // measure the feed as Facebook lays it out with the right column showing, so photos keep that size
+        const was = c.style.display; c.style.display = '';
+        const s0 = main.querySelector('[data-virtualized]'); feedW = s0 ? s0.getBoundingClientRect().width : 0;
+        c.style.display = was;
+      }
       c.dataset.fbcdRail = '1'; c.style.display = 'none';
       if (!main.dataset.fbcdWide) main.dataset.fbcdWide = '1';
       main.querySelectorAll('[data-virtualized]').forEach(slot => { for (let e = slot.parentElement; e && e !== main; e = e.parentElement) if (!e.dataset.fbcdWide) e.dataset.fbcdWide = '1'; });
@@ -1024,7 +1028,7 @@
   const media = wide => {
     const main = document.querySelector('[role="main"]');
     if (!wide || !main || !feedW) {
-      document.querySelectorAll('[data-fbcd-pt]').forEach(e => { e.style.paddingTop = e.dataset.fbcdPt; e.style.aspectRatio = e.style.maxWidth = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdPt; });
+      document.querySelectorAll('[data-fbcd-pt]').forEach(e => { e.style.paddingTop = e.dataset.fbcdPt; e.style.aspectRatio = e.style.width = e.style.height = e.style.maxWidth = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdPt; });
       document.querySelectorAll('[data-fbcd-zoom]').forEach(e => { e.style.zoom = ''; delete e.dataset.fbcdZoom; });
       document.querySelectorAll('[data-fbcd-vw]').forEach(e => { e.style.maxWidth = e.style.marginLeft = e.style.marginRight = ''; delete e.dataset.fbcdVw; });
       return;
@@ -1040,6 +1044,7 @@
         e.dataset.fbcdPt = e.style.paddingTop;
         e.style.paddingTop = '0';
         e.style.aspectRatio = String(100 / parseFloat(m[1]));
+        e.style.width = '100%'; e.style.height = 'auto'; // Facebook's own classes give this box no width or height of its own
         e.style.maxWidth = feedW + 'px'; e.style.marginLeft = e.style.marginRight = 'auto';
       });
       // full-width videos: the player gets a fixed pixel size from the feed width; scale it and its same-height wrappers back down
