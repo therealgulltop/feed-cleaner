@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      89
+// @version      90
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '89';
+  root.dataset.feedCleaner = '90';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 89, NAME = 'Feed Cleaner';
+  const VER = 90, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -317,6 +317,7 @@
   // ---- who you know: your friends, the people and pages you follow, and you (fetched from Facebook about once a day, kept in this browser) ----
   const KNOWN_KEY = 'fbc-known';
   const norm = s => clean(s).normalize('NFKC').toLowerCase();
+  const loose = s => s.replace(/[^\p{L}\p{N}]+/gu, ''); // letters and digits only, so a dash, quote or ampersand drawn differently still matches
   let known = null; // { at, self, friends, following, names: [...] } or { at, error }
   try { known = JSON.parse(localStorage.getItem(KNOWN_KEY) || 'null'); } catch (e) {}
   let knownSet = new Set(known && known.names || []), knownBusy = 0; // when the update started
@@ -406,6 +407,7 @@
     if (!ls[1] || !TIME.test(ls[1])) { whyKnown = 'not one author'; return false; }
     const head = norm(ls[0]);
     if (knownSet.has(head)) { whyKnown = 'known'; return false; }
+    if (looseOf() .has(loose(head))) { whyKnown = 'known (loose)'; return false; }
     // a long name Facebook cut short ("Pohlman Lanes & Family Entertain..."): the start of a name you know
     const cut = head.match(/^(.{6,}?)\s*(\.\.\.|…)$/);
     if (cut) for (const n of knownSet) if (n.startsWith(cut[1])) { whyKnown = 'known: ' + n; return false; }
@@ -414,6 +416,8 @@
     for (const n of knownSet) if (n.length >= 8 && n.includes(' ') && (' ' + head.replace(/[.!]+$/, '') + ' ').includes(' ' + n + ' ')) { whyKnown = 'known: ' + n; return false; }
     return true;
   };
+  let looseSet = null, looseFrom = null;
+  const looseOf = () => { if (looseFrom !== knownSet) { looseFrom = knownSet; looseSet = new Set([...knownSet].map(loose)); } return looseSet; };
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
   // the list's size and age, shown at the foot of the breakdown's Total tab
   const knownText = () => !opt.strangers ? '' : knownBusy ? 'Updating your list...' : !known ? 'List not loaded yet' : known.error ? 'List update failed (' + known.error + ')' : known.friends + ' friends, ' + (known.following === null ? '? ' : known.following + ' ') + 'followed' + (known.groups ? ', ' + known.groups + ' groups' : '') + '\n' + 'Updated ' + ago(known.at) + (known.followErr ? ' (followed list failed: ' + known.followErr + ')' : '');
