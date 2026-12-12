@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      88
+// @version      89
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '88';
+  root.dataset.feedCleaner = '89';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 88, NAME = 'Feed Cleaner';
+  const VER = 89, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -432,7 +432,7 @@
 
   const AD = /(^|\s)(Ad|Sponsored)(\s|[·•]|$)/, SUGG = /([·•]|\s)(Follow|Join|Add friend)$/;
   // headings of Facebook's suggestion carousels
-  const SUGG_BLOCK = /^(Suggested for you|People you may know|Suggested groups|Groups you might like|Pages you may like|Suggested pages|Reels and short videos)\b/i;
+  const SUGG_BLOCK = /^(Suggested for you|People you may know|Suggested groups|Groups you might like|Pages you may like|Suggested pages|Reels and short videos|Discover more creators to follow|(Discover )?(more )?creators to follow)\b/i;
   const kept = new Set(); // posts you tapped Undo on (until the tab closes), by postKey
   const restore = new WeakMap();
   let posts = 0, ads = 0, sugg = 0, reels = 0, strangers = 0, ai = 0, plained = 0; // plained: backgrounds removed
@@ -873,7 +873,7 @@
   const show = () => ui.show(), place = () => ui.place();
   const K = fbKnow(opt, { changed: () => document.querySelectorAll('[data-adseen]').forEach(x => delete x.dataset.adseen), status: () => { if (ui) show(); }, tick: () => tick() });
   const AD = /(^|\s)(Ad|Sponsored)(\s|·|$)/, SUGG = /·\s*(Follow|Join|Add friend)\s*$/, suggKind = m => m[1] === 'Join' ? 'join' : 'follow'; // "Add friend" counts as a suggestion like Follow
-  const SUGG_BLOCK = /^(Your group suggestions|Suggested for you|People you may know|Suggested groups|Groups you might like|Pages you may like|Suggested pages)\b/i;
+  const SUGG_BLOCK = /^(Your group suggestions|Suggested for you|People you may know|Suggested groups|Groups you might like|Pages you may like|Suggested pages|(Discover )?(more )?creators to follow)\b/i;
   const REELS = /^(Reels|Reels and short videos)$/i, STORIES = /^Stories$/i;
   const kept = new Set(), posts = new Set(), ads = new Set(), sugg = new Set(), strangers = new Set(), ai = new Set();
   let reels = 0, blocks = 0, plained = 0; // plained: backgrounds removed
