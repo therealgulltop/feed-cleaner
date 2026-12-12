@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      91
+// @version      92
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '91';
+  root.dataset.feedCleaner = '92';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 91, NAME = 'Feed Cleaner';
+  const VER = 92, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -319,7 +319,7 @@
   const norm = s => clean(s).normalize('NFKC').toLowerCase();
   const loose = s => s.replace(/[^\p{L}\p{N}]+/gu, ''); // letters and digits only, so a dash, quote or ampersand drawn differently still matches
   let known = null; // { at, self, friends, following, names: [...] } or { at, error }
-  try { known = JSON.parse(localStorage.getItem(KNOWN_KEY) || 'null'); } catch (e) {}
+  known = store.get(KNOWN_KEY, null); // kept with the script too: Facebook wipes the page's storage
   let knownSet = new Set(known && known.names || []), knownBusy = 0; // when the update started
   const pause = ms => new Promise(r => setTimeout(r, ms));
   // ask Facebook with your own sign-in: this site first, then www.facebook.com through Tampermonkey
@@ -378,7 +378,7 @@
       knownSet = names;
       hook.changed(); // recheck posts already seen
     } catch (e) { known = Object.assign({}, known, { at: Date.now(), v: VER, error: String(e.message || e).slice(0, 300) }); }
-    try { localStorage.setItem(KNOWN_KEY, JSON.stringify(known)); } catch (e) {}
+    store.set(KNOWN_KEY, known);
     knownBusy = 0; showKnown(); hook.tick();
   };
   // a post from one person or page you don't know? (group posts and posts with a second name line are left alone)
@@ -404,6 +404,7 @@
   const stranger = ls => {
     whyKnown = '';
     if (knownSet.size < 20) { whyKnown = 'no list'; return false; }
+    if (!known || known.following == null) { whyKnown = 'no Following list'; return false; } // without the pages you follow, every page would look like a stranger
     if (!ls[1] || !TIME.test(ls[1])) { whyKnown = 'not one author'; return false; }
     const head = norm(ls[0]);
     if (knownSet.has(head)) { whyKnown = 'known'; return false; }
@@ -424,7 +425,7 @@
   // fetch the list on its own: when it's missing or a day old, or 30 minutes after a failed try.
   // Its age is shared by every tab, so opening Facebook again doesn't fetch it again.
   const autoKnown = () => {
-    try { const s = JSON.parse(localStorage.getItem(KNOWN_KEY) || 'null'); if (s && (!known || s.at > known.at)) { known = s; if (s.names) knownSet = new Set(s.names); showKnown(); } } catch (e) {} // another tab may have fetched it
+    try { const s = store.get(KNOWN_KEY, null); if (s && (!known || s.at > known.at)) { known = s; if (s.names) knownSet = new Set(s.names); showKnown(); } } catch (e) {} // another tab may have fetched it
     if (opt.strangers && (!known || !known.names || (known.groups === undefined && !known.error) || Date.now() - known.at > (known.error ? 18e5 : DAY))) refreshKnown(); };
   // ---- Marketplace: ad tiles in the listings grid ----
   // Start from each "Ad" or "Sponsored" label and climb to the tile: the ancestor whose parent also holds listings
