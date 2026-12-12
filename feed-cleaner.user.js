@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      90
+// @version      91
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '90';
+  root.dataset.feedCleaner = '91';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 90, NAME = 'Feed Cleaner';
+  const VER = 91, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -426,7 +426,25 @@
   const autoKnown = () => {
     try { const s = JSON.parse(localStorage.getItem(KNOWN_KEY) || 'null'); if (s && (!known || s.at > known.at)) { known = s; if (s.names) knownSet = new Set(s.names); showKnown(); } } catch (e) {} // another tab may have fetched it
     if (opt.strangers && (!known || !known.names || (known.groups === undefined && !known.error) || Date.now() - known.at > (known.error ? 18e5 : DAY))) refreshKnown(); };
-  return { clean, norm, TIME, AI_LABEL, hasAiLabel, homeFeed, stranger, why: () => whyKnown, knownText, start: () => { setTimeout(autoKnown, 8000); setInterval(autoKnown, 3e5); } };
+  // ---- Marketplace: ad tiles in the listings grid ----
+  // Start from each "Ad" or "Sponsored" label and climb to the tile: the ancestor whose parent also holds listings
+  // (a listing link or a price).  Facebook empties tiles that are off screen, so the check reads raw text, not what's drawn.
+  const ADLINE = /^(Ad|Sponsored)$/, PRICE = /(^|\s)(\$\d|FREE\b)/;
+  const marketAds = hit => {
+    if (!/^\/marketplace(\/|$)/.test(location.pathname)) return;
+    const w = document.createTreeWalker(document.querySelector('[role="main"]') || document.body, NodeFilter.SHOW_TEXT), found = [];
+    for (let n; (n = w.nextNode());) if (ADLINE.test(clean(n.data))) found.push(n.parentElement);
+    found.forEach(e0 => {
+      for (let e = e0, i = 0; e && e.parentElement && i < 16; e = e.parentElement, i++) {
+        const p = e.parentElement;
+        if (p.children.length >= 4 && [...p.children].some(c => c !== e && (c.querySelector('a[href*="/marketplace/item/"]') || PRICE.test(c.textContent)))) {
+          if (!e.dataset.fbcMad) { e.dataset.fbcMad = '1'; e.style.display = 'none'; hit(); }
+          break;
+        }
+      }
+    });
+  };
+  return { clean, norm, marketAds, TIME, AI_LABEL, hasAiLabel, homeFeed, stranger, why: () => whyKnown, knownText, start: () => { setTimeout(autoKnown, 8000); setInterval(autoKnown, 3e5); } };
   };
   // ================= Facebook, phone layout =================
   const fbPhone = opt => {
@@ -829,6 +847,7 @@
     const onFeed = !/^\/(story\.php|permalink\.php|photo|reel|watch|video|notifications|messages|marketplace|search|profile\.php|groups\/[^/]+\/(posts|permalink)\/|[^/]+\/(posts|photos|videos)\/)/.test(location.pathname);
     [gear, panel, box].forEach(e => { e.style.visibility = onFeed ? '' : 'hidden'; });
     if (!onFeed) panel.style.display = 'none';
+    K.marketAds(() => { posts++; ads++; }); // Marketplace ads
     heal();
     plain();
     nags();
@@ -1163,6 +1182,7 @@
     const onFeed = !/^\/(story\.php|permalink\.php|photo|reel|watch|video|notifications|messages|marketplace|search|profile\.php|groups\/[^/]+\/(posts|permalink)\/|[^/]+\/(posts|photos|videos)\/)/.test(location.pathname);
     [gear, panel, box].forEach(e => { e.style.visibility = onFeed ? '' : 'hidden'; });
     if (!onFeed) panel.style.display = 'none';
+    K.marketAds(() => { const k = 'mad' + Date.now() + Math.random(); posts.add(k); ads.add(k); }); // Marketplace ads: hidden with the other ads
     heal();
     checkBlocks();
     rail();
