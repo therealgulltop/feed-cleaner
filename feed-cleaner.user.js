@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      93
+// @version      94
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '93';
+  root.dataset.feedCleaner = '94';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 93, NAME = 'Feed Cleaner';
+  const VER = 94, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1072,6 +1072,14 @@
         e.style.aspectRatio = String(100 / parseFloat(m[1]));
         e.style.width = '100%'; e.style.height = 'auto'; // Facebook's own classes give this box no width or height of its own
         e.style.maxWidth = feedW + 'px'; e.style.marginLeft = e.style.marginRight = 'auto';
+      });
+      // other full-width photos (tall ones Facebook sizes by the image itself, with no ratio box): cap the photo's outer box at the old feed width
+      slot.querySelectorAll('img').forEach(im => {
+        const ir = im.getBoundingClientRect();
+        if (ir.width < sw * 0.85 || ir.height < 150 || im.closest('[data-fbcd-pt],[data-fbcd-vw]')) return;
+        let top = null;
+        for (let e = im; e && e !== slot; e = e.parentElement) { const r = e.getBoundingClientRect(); if (Math.abs(r.height - ir.height) <= 3 && r.width >= sw * 0.85) top = e; else if (top) break; }
+        if (top && top.style.maxWidth !== feedW + 'px') { top.style.maxWidth = feedW + 'px'; top.style.marginLeft = top.style.marginRight = 'auto'; top.dataset.fbcdVw = '1'; }
       });
       // full-width videos: the player gets a fixed pixel size from the feed width; scale it and its same-height wrappers back down
       slot.querySelectorAll('video').forEach(v => {
