@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      94
+// @version      95
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '94';
+  root.dataset.feedCleaner = '95';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 94, NAME = 'Feed Cleaner';
+  const VER = 95, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -1446,6 +1446,16 @@
         // climb to the box that holds just the picture: same width, no text, not the post's header
         let box = m;
         while (box.parentElement && box.parentElement !== card && Math.abs(box.parentElement.getBoundingClientRect().width - mw) < 3 && textLen(box.parentElement) === textLen(box) && !box.parentElement.querySelector('button[aria-label^="Hide post by"]')) box = box.parentElement;
+        box.dataset.licMedia = '1'; box.style.maxWidth = sec.dataset.licW + 'px'; box.style.marginLeft = box.style.marginRight = 'auto';
+      });
+      // several pictures in a grid: no single picture is full width, so cap the box that holds them all
+      document.querySelectorAll(FEED + ' [role="listitem"]').forEach(card => {
+        if (card.querySelector('[data-lic-media]')) return;
+        const imgs = [...card.querySelectorAll('img')].filter(i => i.getBoundingClientRect().width > 120);
+        if (imgs.length < 2) return;
+        let box = imgs[0].parentElement;
+        while (box && box !== card && !imgs.every(i => box.contains(i))) box = box.parentElement;
+        if (!box || box === card || box.getBoundingClientRect().width < card.getBoundingClientRect().width * 0.9 || textLen(box) > 40) return;
         box.dataset.licMedia = '1'; box.style.maxWidth = sec.dataset.licW + 'px'; box.style.marginLeft = box.style.marginRight = 'auto';
       });
     }
