@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      106
+// @version      107
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,11 +22,11 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '106';
+  root.dataset.feedCleaner = '107';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 106, NAME = 'Feed Cleaner';
+  const VER = 107, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
-  // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
+  // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true (none right now).
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
   const early = () => store.get('fc-early', 0) === 1;
   const setEarly = on => store.set('fc-early', on ? 1 : 0);
@@ -394,14 +394,13 @@
     const NUM = 'font-variant-numeric:tabular-nums';
     const T0 = Date.now(); // when this page's count started
     const drawStats = c => {
-      if (statTab === 2 && !early()) statTab = 0;
-      const every = statTab === 1 && early() ? allRows() : null, sum = every && sumUp(every), src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
+      const every = statTab === 1 ? allRows() : null, sum = every && sumUp(every), src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
       const note = statTab === 1 && cfg.note ? cfg.note() : '';
-      const sig = (statTab === 2 ? [2, mineMsg, mine && JSON.stringify(mine.list), life.seen, life.plain, JSON.stringify(life.hidden)] : [statTab, src.seen, src.plain, life.since, note, every && JSON.stringify(sum) + mineMsg]).concat(early(), statTab === 2 ? [] : vals).join('|');
+      const sig = (statTab === 2 ? [2, mineMsg, mine && JSON.stringify(mine.list), life.seen, life.plain, JSON.stringify(life.hidden)] : [statTab, src.seen, src.plain, life.since, note, every && JSON.stringify(sum) + mineMsg]).concat(statTab === 2 ? [] : vals).join('|');
       if (stats.dataset.v === sig) return;
       stats.dataset.v = sig;
       const tabs = el('div', 'display:flex;gap:14px;margin:-2px 0 4px;line-height:1.8');
-      ['This session', 'Total'].concat(early() ? 'Browsers' : []).forEach((t, i) => {
+      ['This session', 'Total', 'Browsers'].forEach((t, i) => {
         const s = el('span', 'cursor:pointer;padding:0 1px;border-bottom:2px solid ' + (statTab === i ? RED : 'transparent') + ';color:' + (statTab === i ? '#e4e6eb' : SOFT), t);
         s.setAttribute('role', 'tab'); s.dataset.tab = i; tabs.appendChild(s);
       });
@@ -419,7 +418,7 @@
       if (every) stats.appendChild(el('div', 'color:' + SOFT + ';font-size:13px;margin-top:2px', mineMsg || (every.length > 1 ? 'Your ' + every.length + ' browsers' + (Object.keys(sum.sites).length > 1 ? ', Facebook and LinkedIn' : '') : 'This browser only so far')));
       stats.appendChild(el('div', 'color:' + SOFT + ';font-size:13px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
       if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:' + SOFT + ';font-size:13px', line))); // one fact per line
-      if (early() && cfg.types.some(([k]) => life.hidden[k] > 0)) {
+      if (cfg.types.some(([k]) => life.hidden[k] > 0)) {
         const b = el('button', 'display:block;width:100%;margin:6px 0 2px;padding:5px 10px;cursor:pointer;border-radius:6px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 14px/1.4 system-ui,sans-serif', 'Share my results');
         b.type = 'button'; b.dataset.share = '1'; stats.appendChild(b);
       }
@@ -439,11 +438,11 @@
       stats.style.top = (b.top - stats.offsetHeight - 8 >= 4 ? b.top - stats.offsetHeight - 8 : b.bottom + 8) + 'px';
     };
     stats.addEventListener('click', e => {
-      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData(), cfg.draft); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab && early()) loadMine(); });
+      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData(), cfg.draft); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab) loadMine(); });
     const toggleStats = open => {
       if (!stats.isConnected) document.body.appendChild(stats);
       stats.style.display = (open === undefined ? stats.style.display !== 'block' : open) ? 'block' : 'none';
-      if (stats.style.display === 'block' && statTab && early()) loadMine();
+      if (stats.style.display === 'block' && statTab) loadMine();
       show();
     };
     box.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (panel.style.display === 'block') { panel.style.display = 'none'; place(); } toggleStats(); });
