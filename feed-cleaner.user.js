@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      101
+// @version      102
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '101';
+  root.dataset.feedCleaner = '102';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 101, NAME = 'Feed Cleaner';
+  const VER = 102, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -266,19 +266,31 @@
       const list = ((hiUA && hiUA.fullVersionList) || (d && d.brands) || []).filter(b => !/^Not|Not.?A.?Brand/i.test(b.brand));
       const b = list.find(x => x.brand !== 'Chromium') || list[0];
       const m = /(Edg|EdgA|Firefox|OPR|SamsungBrowser|Chrome|Version)\/(\d+)/.exec(u.replace(/Chrome\/\d+(?=.*(Edg|EdgA|OPR|SamsungBrowser)\/)/, ''));
-      const browser = b ? b.brand.replace(/^(Microsoft|Google) /, '') + ' ' + major(b.version) : m ? ({ Edg: 'Edge', EdgA: 'Edge', OPR: 'Opera', SamsungBrowser: 'Samsung Internet', Version: 'Safari' }[m[1]] || m[1]) + ' ' + m[2] : 'Browser';
+      let browser = b ? b.brand.replace(/^(Microsoft|Google) /, '') + ' ' + major(b.version) : m ? ({ Edg: 'Edge', EdgA: 'Edge', OPR: 'Opera', SamsungBrowser: 'Samsung Internet', Version: 'Safari' }[m[1]] || m[1]) + ' ' + m[2] : 'Browser';
       let system = d && d.platform || (/Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iOS' : /Mac/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : '');
       const v = hiUA && hiUA.platformVersion ? +major(hiUA.platformVersion) : 0;
       if (system === 'Windows') system += v >= 13 ? ' 11' : v ? ' 10' : ''; else if (v && system !== 'Linux') system += ' ' + v;
+      // Two Android browsers don't give their own name.  Via's built-in userscript manager is called Via.  Quetta says it's Google Chrome
+      // in every way a page can see, but Chrome on Android can't run Tampermonkey, so this is Quetta (or, rarely, another copy of Chrome).
+      const mgr = typeof GM_info === 'object' && GM_info && GM_info.scriptHandler || '';
+      if (mgr === 'Via') browser = 'Via';
+      else if (/^Android/.test(system)) browser = browser.replace(/^Chrome (\d+)/, 'Quetta (Chromium $1)');
       if (hiUA && hiUA.model) system += ' (' + hiUA.model + ')';
       return { browser, system };
     };
     let acctP = null; // asked for once per page
     const acctId = () => acctP = acctP || Promise.resolve().then(cfg.account).then(a => a ? scramble(cfg.tool.split('-')[0], a) : null).catch(() => null);
     const shareName = k => (cfg.teleNames || {})[k] || k;
+    // one install number per browser, shared by every site: random, tied to nothing, and kept in the saved copy so a site wiping its own storage can't change it
+    const instId = () => {
+      const inst = store.get('fc-install', null), old = store.get(cfg.teleKey, null); if (inst && inst.id) return inst.id;
+      const id = old && old.id || [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+      store.set('fc-install', { id }); return id;
+    };
+    // asking also tells: this browser's totals go along, so your other browsers have them without waiting for the next report
     const askMine = async (path, more) => {
-      const acct = await acctId(), inst = store.get('fc-install', null);
-      return acct && askBlog(path, Object.assign({ tool: cfg.tool, acct, id: inst && inst.id || '', day: dayKey() }, more));
+      const acct = await acctId(), id = instId(); life = readLife();
+      return acct && askBlog(path, Object.assign({ tool: cfg.tool, acct, id, day: dayKey(), name: myName(), life: lifeOut() }, more));
     };
     let earlyBusy = false;
     const takeEarly = a => { if (!earlyBusy && a && typeof a.early === 'boolean' && a.early !== early()) { setEarly(a.early); show(); earlyBox.checked = early(); if (!verBusy) verEl.textContent = verLabel(); } };
@@ -290,14 +302,14 @@
     // ---- all your browsers: the blog's list, with this browser's row brought up to the moment from its own counts ----
     let mine = null, mineAt = 0, mineMsg = '';
     const loadMine = async () => {
-      if (Date.now() - mineAt < 60000) return;
+      if (Date.now() - mineAt < 10000) return;
       mineAt = Date.now();
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function') { mine = null; mineMsg = 'This browser only: turn on telemetry in settings to add up all your browsers.'; mineAt = 0; }
       else {
         if (!mine) { mineMsg = 'Adding up your browsers...'; show(); }
         const srv = await askMine('mine');
         if (srv && srv.ok) { mine = srv.found && srv.list ? srv : null; mineMsg = ''; takeEarly(srv); }
-        else { mineAt = Date.now() - 50000; if (!mine) mineMsg = 'This browser only: couldn\'t reach the others.'; } // try again in 10 seconds
+        else if (!mine) { mineMsg = 'This browser only: couldn\'t reach the others.'; }
       }
       show();
     };
@@ -306,6 +318,12 @@
       const w = { seen: 0, hidden: {} };
       for (let n = 0; n < 7; n++) { const d = (life.days || {})[dayKey(n)]; if (d) { w.seen += d.seen; const h = lifeKinds(d.hidden); Object.keys(h).forEach(k => { w.hidden[k] = (w.hidden[k] || 0) + h[k]; }); } }
       return { seen: life.seen, hidden: Object.assign(lifeKinds(life.hidden), { plain: life.plain }), week: w };
+    };
+    // the same totals as sent to the blog
+    const lifeOut = () => {
+      const row = lifeRow(), days = {};
+      Object.keys(life.days || {}).forEach(k => { days[k] = { seen: life.days[k].seen, hidden: lifeKinds(life.days[k].hidden) }; });
+      return { since: Math.floor(life.since / 1000), seen: row.seen, hidden: row.hidden, days };
     };
     const allRows = () => {
       const list = mine ? mine.list.slice() : [], i = list.findIndex(b => b.me), old = i < 0 ? { first: life.since / 1000, tools: {} } : list.splice(i, 1)[0];
@@ -334,16 +352,11 @@
       let s = store.get(cfg.teleKey, null);
       s = Object.assign({ at: 0, id: '', seen: 0, plain: 0 }, s, { hidden: Object.assign({}, s && s.hidden) });
       if (Date.now() - s.at < REPORT) return;
-      // one install number per browser, shared by every site: random, tied to nothing, and kept in the saved copy so a site wiping its own storage can't change it
-      const inst = store.get('fc-install', null);
-      if (inst && inst.id) s.id = inst.id;
-      else { if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('fc-install', { id: s.id }); }
+      s.id = instId();
       const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {}, env: envInfo(), name: myName(), day: dayKey() };
       Object.keys(life.hidden).forEach(k => { d.hidden[shareName(k)] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
       // this browser's whole running totals, for adding up your browsers: they replace the ones it sent before
-      const row = lifeRow(), days = {};
-      Object.keys(life.days || {}).forEach(k => { days[k] = { seen: life.days[k].seen, hidden: lifeKinds(life.days[k].hidden) }; });
-      d.life = { since: Math.floor(life.since / 1000), seen: row.seen, hidden: row.hidden, days };
+      d.life = lifeOut();
       if (!d.seen) return;
       // an Undo can lower the totals; remember the higher figure so a post is never reported twice
       const snap = { seen: Math.max(s.seen, life.seen), plain: Math.max(s.plain, life.plain), hidden: {} };
@@ -365,7 +378,7 @@
       if (statTab === 2 && !early()) statTab = 0;
       const every = statTab === 1 && early() ? allRows() : null, sum = every && sumUp(every), src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
       const note = statTab === 1 && cfg.note ? cfg.note() : '';
-      const sig = (statTab === 2 ? [2, mineMsg, mineAt, life.seen, life.plain, JSON.stringify(life.hidden)] : [statTab, src.seen, src.plain, life.since, note, every && JSON.stringify(sum) + mineMsg]).concat(early(), statTab === 2 ? [] : vals).join('|');
+      const sig = (statTab === 2 ? [2, mineMsg, mine && JSON.stringify(mine.list), life.seen, life.plain, JSON.stringify(life.hidden)] : [statTab, src.seen, src.plain, life.since, note, every && JSON.stringify(sum) + mineMsg]).concat(early(), statTab === 2 ? [] : vals).join('|');
       if (stats.dataset.v === sig) return;
       stats.dataset.v = sig;
       const tabs = el('div', 'display:flex;gap:14px;margin:-2px 0 4px;line-height:1.8');
