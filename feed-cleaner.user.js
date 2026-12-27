@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      98
+// @version      99
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
-// @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/canary/feed-cleaner.user.js
-// @downloadURL  https://raw.githubusercontent.com/therealgulltop/feed-cleaner/canary/feed-cleaner.user.js
+// @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
+// @downloadURL  https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
 // @match        https://www.facebook.com/*
 // @match        https://m.facebook.com/*
 // @match        https://www.linkedin.com/*
@@ -22,17 +22,15 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '98';
+  root.dataset.feedCleaner = '99';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 98, NAME = 'Feed Cleaner';
-  // early versions come from the canary branch: a copy installed from there keeps updating from there (its header says so)
-  const fileFor = early => 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/' + (early ? 'canary' : 'main') + '/feed-cleaner.user.js';
-  const EARLY = 'canary' === 'canary';
-  // a copy installed straight from the early link counts as on until you say otherwise
-  const earlyUnsaved = () => EARLY && store.get('fc-early', null) === null;
-  const wantEarly = () => earlyUnsaved() || store.get('fc-early', 0) === 1; // set for every browser on the account from the hidden developer rows
-  const setEarly = on => { const was = wantEarly(); store.set('fc-early', on ? 1 : 0); return on !== was; };
-  const VLABEL = 'v' + VER + (EARLY ? ' early' : '');
+  const VER = 99, NAME = 'Feed Cleaner';
+  const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
+  // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
+  // Switched on from the hidden developer rows, saved on the blog, and picked up by all your browsers with their next report.
+  const early = () => store.get('fc-early', 0) === 1;
+  const setEarly = on => store.set('fc-early', on ? 1 : 0);
+  const verLabel = () => 'v' + VER + (early() ? ' early' : '');
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
   // Saved in the page's own storage, with a copy in the userscript manager's storage: a site can wipe its page storage
@@ -75,10 +73,9 @@
   // manual (a tap on the version) skips the 5-minute memory and the "dismissed" note; done(latest or null) reports back
   const checkLatest = (site, manual, done) => {
     if (typeof GM_xmlhttpRequest !== 'function') { if (done) done(null); return; }
-    const early = wantEarly(), FILE = fileFor(early), KEY = early ? 'fc-latest-early' : 'fc-latest';
-    const move = early !== EARLY; // this copy came from the other branch: offer the switch even at the same version
+    const KEY = 'fc-latest';
     const tell = latest => {
-      if (!(latest > VER || move && latest === VER) || document.querySelector('.fc-stale')) return;
+      if (!(latest > VER) || document.querySelector('.fc-stale')) return;
       if (!manual && +store.get(KEY + '-dismissed', 0) === latest) return;
       const b = el('div', 'position:fixed;left:12px;right:12px;top:12px;z-index:10001;max-width:560px;margin:0 auto;padding:12px 14px;border-radius:10px;background:#242526;color:#e4e6eb;font:14px/1.4 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6);display:flex;gap:12px;align-items:center');
       b.className = 'fc-stale';
@@ -88,7 +85,7 @@
       const x = el('span', 'flex:none;cursor:pointer;color:#b0b3b8;font-size:18px;padding:0 4px', '✕');
       x.setAttribute('role', 'button'); x.title = 'Dismiss';
       x.addEventListener('click', () => { b.remove(); store.set(KEY + '-dismissed', latest); });
-      b.append(el('div', 'flex:1', (move ? 'Early versions are ' + (early ? 'on' : 'off') + ' for your browsers: switch this one to ' + NAME + ' v' + latest + '.  ' : NAME + ' v' + latest + (early ? ' (early version)' : '') + ' is out (this tab runs v' + VER + ').  ') + (TOUCH ? 'Tap' : 'Click') + ' Update, confirm in Tampermonkey, then close this tab and reopen ' + site + '.'), a, x);
+      b.append(el('div', 'flex:1', NAME + ' v' + latest + ' is out (this tab runs v' + VER + ').  ' + (TOUCH ? 'Tap' : 'Click') + ' Update, confirm in Tampermonkey, then close this tab and reopen ' + site + '.'), a, x);
       document.body.appendChild(b);
     };
     const c = store.get(KEY, null);
@@ -344,10 +341,7 @@
       store.set(cfg.teleKey, Object.assign({}, s, { at: Date.now() }));
       const retry = () => {};
       acctId().then(acct => GM_xmlhttpRequest({ method: 'POST', url: API + 'hit', data: JSON.stringify(Object.assign(d, acct ? { acct } : {})), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
-        onload: r => { try { const a = JSON.parse(r.responseText); if (typeof a.early === 'boolean') {
-          if (earlyUnsaved() && !a.early) askMine('early', { on: true }).then(x => { if (x && x.ok) setEarly(true); }); // tell the account; if this browser isn't allowed to yet, ask again next report
-          else if (setEarly(a.early)) checkLatest(cfg.site);
-        } } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
+        onload: r => { try { const a = JSON.parse(r.responseText); if (typeof a.early === 'boolean' && a.early !== early()) { setEarly(a.early); show(); } } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
     };
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
@@ -357,13 +351,14 @@
     const NUM = 'font-variant-numeric:tabular-nums';
     const T0 = Date.now(); // when this page's count started
     const drawStats = c => {
+      if (statTab === 2 && !early()) statTab = 0;
       const src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
       const note = statTab === 1 && cfg.note ? cfg.note() : '';
-      const sig = (statTab === 2 ? [2, mineMsg, JSON.stringify(mineList)] : [statTab, src.seen, src.plain, life.since, note]).concat(statTab === 2 ? [] : vals).join('|');
+      const sig = (statTab === 2 ? [2, mineMsg, JSON.stringify(mineList)] : [statTab, src.seen, src.plain, life.since, note]).concat(early(), statTab === 2 ? [] : vals).join('|');
       if (stats.dataset.v === sig) return;
       stats.dataset.v = sig;
       const tabs = el('div', 'display:flex;gap:14px;margin:-2px 0 4px;line-height:1.8');
-      ['This session', 'Total', 'Browsers'].forEach((t, i) => {
+      ['This session', 'Total'].concat(early() ? 'Browsers' : []).forEach((t, i) => {
         const s = el('span', 'cursor:pointer;padding:0 1px;border-bottom:2px solid ' + (statTab === i ? RED : 'transparent') + ';color:' + (statTab === i ? '#e4e6eb' : '#9a9da2'), t);
         s.setAttribute('role', 'tab'); s.dataset.tab = i; tabs.appendChild(s);
       });
@@ -380,7 +375,7 @@
       const from = new Date(statTab ? life.since : T0);
       stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
       if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
-      if (cfg.types.some(([k]) => life.hidden[k] > 0)) {
+      if (early() && cfg.types.some(([k]) => life.hidden[k] > 0)) {
         const b = el('button', 'display:block;width:100%;margin:6px 0 2px;padding:5px 10px;cursor:pointer;border-radius:6px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 12px/1.4 system-ui,sans-serif', 'Share my results');
         b.type = 'button'; b.dataset.share = '1'; stats.appendChild(b);
       }
@@ -423,7 +418,7 @@
     about.href = cfg.about; about.target = '_blank'; about.rel = 'noopener'; about.title = 'About ' + NAME;
     about.addEventListener('mouseenter', () => { about.style.textDecoration = 'underline'; });
     about.addEventListener('mouseleave', () => { about.style.textDecoration = 'none'; });
-    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer;user-select:none', VLABEL);
+    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer;user-select:none', verLabel());
     verEl.setAttribute('role', 'button'); verEl.title = 'Check for updates';
     head.append(mark, about, el('span', 'color:#b0b3b8', '· ' + cfg.site), verEl);
     panel.appendChild(head);
@@ -442,39 +437,39 @@
     syncSubs();
     // ---- Debug labels are for the author: the option stays hidden unless you press Ctrl+Alt+D (or tap the version number 5 times) ----
     const dev = () => String(store.get('fbc-dev', 0)) === '1';
-    // early versions: one switch for all your browsers; each is then offered the early copy, and keeps getting them after you accept once
-    const earlyRow = el('label', 'display:none;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb'), earlyBox = el('input', 'width:13px;height:13px;margin:0;accent-color:#5d6064'), earlyText = el('span', '', 'Early versions, on all my browsers');
+    // early mode: one switch for all your browsers
+    const earlyRow = el('label', 'display:none;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb'), earlyBox = el('input', 'width:13px;height:13px;margin:0;accent-color:#5d6064'), earlyText = el('span', '', 'Early features, on all my browsers');
     earlyBox.type = 'checkbox'; earlyRow.append(earlyBox, earlyText); panel.appendChild(earlyRow);
     earlyBox.addEventListener('change', async () => {
       const on = earlyBox.checked; earlyBox.disabled = true; earlyText.textContent = 'Saving...';
       const r = opt.share && typeof GM_xmlhttpRequest === 'function' ? await askMine('early', { on }) : null, ok = !!(r && r.ok);
-      earlyBox.disabled = false; if (ok) { setEarly(on); checkLatest(cfg.site, true); } else earlyBox.checked = wantEarly();
-      earlyText.textContent = ok ? 'Early versions, on all my browsers' : opt.share ? 'Couldn\'t save: use a browser allowed in the Browsers tab' : 'Turn on telemetry first';
+      earlyBox.disabled = false; if (ok) { setEarly(on); verEl.textContent = verLabel(); } else earlyBox.checked = early();
+      earlyText.textContent = ok ? 'Early features, on all my browsers' : opt.share ? 'Couldn\'t save: try again after about 5 minutes of use' : 'Turn on telemetry first';
     });
     const syncDev = init => {
-      earlyRow.style.display = dev() ? 'flex' : 'none'; earlyBox.checked = wantEarly();
+      earlyRow.style.display = dev() ? 'flex' : 'none'; earlyBox.checked = early();
       if (!boxes.debug) return;
       boxes.debug.parentElement.style.display = dev() ? 'flex' : 'none';
       if (!dev() && opt.debug) { opt.debug = false; boxes.debug.checked = false; save(); if (!init) cfg.onSetting('debug'); }
     };
     const toggleDev = () => { store.set('fbc-dev', dev() ? '0' : '1'); syncDev(); };
     addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && /^d$/i.test(e.key)) { e.preventDefault(); toggleDev(); } });
-    // the version: one tap checks GitHub for a newer one; five quick taps show the developer rows (Ctrl+Alt+D hides them)
-    // The check waits for the tapping to stop, so nothing moves under your finger, and stray taps just after the rows appear are ignored.
+    // the version: one tap checks GitHub for a newer one; five quick taps show or hide the developer rows
+    // The check waits for the tapping to stop, so nothing moves under your finger, and stray taps just after the menu changes size are ignored, on the page too.
     let taps = [], verBusy = false, verWait = 0, calmUntil = 0;
-    panel.addEventListener('click', e => { if (Date.now() < calmUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(t => addEventListener(t, e => { if (Date.now() < calmUntil) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
     const checkVer = () => {
       if (verBusy) return; verBusy = true; verEl.textContent = 'Checking...';
-      checkLatest(cfg.site, true, latest => { verEl.textContent = latest === null ? 'Check failed' : latest > VER ? 'v' + latest + ' is out' : 'Up to date'; setTimeout(() => { verEl.textContent = VLABEL; verBusy = false; }, 3000); });
+      checkLatest(cfg.site, true, latest => { verEl.textContent = latest === null ? 'Check failed' : latest > VER ? 'v' + latest + ' is out' : 'Up to date'; setTimeout(() => { verEl.textContent = verLabel(); verBusy = false; }, 3000); });
     };
     verEl.addEventListener('click', e => {
       e.stopPropagation(); clearTimeout(verWait);
       const t = Date.now(); taps = taps.filter(x => t - x < 3000).concat(t);
       if (taps.length < 5) { verWait = setTimeout(checkVer, 700); return; }
-      taps = []; if (!dev()) { calmUntil = t + 1000; toggleDev(); place(); }
+      taps = []; calmUntil = t + 1000; toggleDev(); place();
     });
     syncDev(true);
-    gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') { toggleStats(false); earlyBox.checked = wantEarly(); } show(); place(); });
+    gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') { toggleStats(false); earlyBox.checked = early(); if (!verBusy) verEl.textContent = verLabel(); } show(); place(); });
 
     // a click anywhere else closes the menu
     document.addEventListener('click', e => { if (panel.style.display === 'block' && !panel.contains(e.target) && !gear.contains(e.target)) { panel.style.display = 'none'; place(); } });
