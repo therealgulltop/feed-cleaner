@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      102
+// @version      103
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '102';
+  root.dataset.feedCleaner = '103';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 102, NAME = 'Feed Cleaner';
+  const VER = 103, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -274,7 +274,7 @@
       // in every way a page can see, but Chrome on Android can't run Tampermonkey, so this is Quetta (or, rarely, another copy of Chrome).
       const mgr = typeof GM_info === 'object' && GM_info && GM_info.scriptHandler || '';
       if (mgr === 'Via') browser = 'Via';
-      else if (/^Android/.test(system)) browser = browser.replace(/^Chrome (\d+)/, 'Quetta (Chromium $1)');
+      else if (/^Android/.test(system)) browser = browser.replace(/^Chrome (\d+)/, 'Quetta (likely) $1');
       if (hiUA && hiUA.model) system += ' (' + hiUA.model + ')';
       return { browser, system };
     };
