@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      96
+// @version      99
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,10 +22,15 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '96';
+  root.dataset.feedCleaner = '99';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 96, NAME = 'Feed Cleaner';
+  const VER = 99, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
+  // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
+  // Switched on from the hidden developer rows, saved on the blog, and picked up by all your browsers with their next report.
+  const early = () => store.get('fc-early', 0) === 1;
+  const setEarly = on => store.set('fc-early', on ? 1 : 0);
+  const verLabel = () => 'v' + VER + (early() ? ' early' : '');
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
   // Saved in the page's own storage, with a copy in the userscript manager's storage: a site can wipe its page storage
@@ -93,6 +98,121 @@
     }, onerror: () => { if (done) done(null); } });
   };
 
+  // ---- "Share my results": a picture of this browser's own counts, drawn here and sent nowhere unless you share it ----
+  const PAGE = 'blog.throbs.net/feed-cleaner';
+  // the day as the person's own calendar has it, n days ago
+  const dayKey = (n = 0) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const since = t => 'since ' + new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  const WEEK = 'in the last 7 days';
+  // hidden counts under one name per kind (a stranger is 'strangers' on Facebook, 'others' or 'randos' on LinkedIn)
+  const KIND = { others: 'strangers', randos: 'strangers' };
+  const addTo = (to, seen, hidden) => { to.seen += seen; Object.keys(hidden || {}).forEach(k => { const t = KIND[k] || k; to.hidden[t] = (to.hidden[t] || 0) + hidden[k]; }); return to; };
+  // a full week has been kept by day once counting by day began 7 or more days ago; until then use everything since the count started
+  const fullWeek = started => !!started && started <= dayKey(6);
+  const weekOf = life => { const o = { seen: 0, hidden: {} }; for (let n = 0; n < 7; n++) { const d = (life.days || {})[dayKey(n)]; if (d) addTo(o, d.seen, d.hidden); } return o; };
+  // this browser alone
+  const results = (site, life) => {
+    const wk = fullWeek(life.daysFrom), t = wk ? weekOf(life) : addTo({ seen: 0, hidden: {} }, life.seen, life.hidden);
+    return { seen: t.seen, hidden: t.hidden, sites: { [site]: 1 }, when: wk ? WEEK : since(life.since), browsers: 1 };
+  };
+  // every browser signed in to the same account: the blog's totals, plus what this browser hasn't reported yet
+  // srv: { started, since, browsers, here, joined, all: { fb: { seen, hidden }, li: ... }, week: same }; late: { seen, hidden } not reported yet
+  const FAMS = { fb: 'Facebook', li: 'LinkedIn' };
+  const combined = (srv, site, tool, life, late) => {
+    const wk = fullWeek(srv.started), t = { seen: 0, hidden: {} }, sites = {};
+    const add = (name, seen, hidden) => { addTo(t, seen, hidden); const n = Object.values(hidden || {}).reduce((a, b) => a + b, 0); if (n) sites[name] = (sites[name] || 0) + n; };
+    const from = wk ? srv.week : srv.all;
+    Object.keys(FAMS).forEach(f => { if (from && from[f]) add(FAMS[f], from[f].seen, from[f].hidden); });
+    const mine = srv.joined.includes(tool) ? late : wk ? weekOf(life) : life;
+    add(site, mine.seen, mine.hidden);
+    return { seen: t.seen, hidden: t.hidden, sites, when: wk ? WEEK : since(Math.min(srv.since * 1000, life.since)), browsers: srv.browsers + (srv.here ? 0 : 1) };
+  };
+  // wording for people who've never seen the menu
+  const CARD_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Strangers', ai: 'AI content', reels: 'Reels', reactions: 'Someone reacted', comments: 'Someone commented' };
+  const drawCard = res => {
+    const S = 1080, M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
+    cv.width = cv.height = S;
+    const text = (t, x, y, font, color, align) => { g.font = font + ' ' + F; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
+    const ring = (x, y, rad, w, color) => { g.beginPath(); g.arc(x, y, rad, 0, 7); g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
+    g.fillStyle = '#18191a'; g.fillRect(0, 0, S, S);
+    g.fillStyle = RED; g.fillRect(0, 0, S, 14);
+    // the logo, same shape as logo()
+    const lx = M, ly = 70, k = .9;
+    ring(lx + 50 * k, ly + 50 * k, 42 * k, 9 * k, RED);
+    g.beginPath(); g.moveTo(lx + 69 * k, ly + 31 * k); g.lineTo(lx + 31 * k, ly + 69 * k); g.lineCap = 'round'; g.stroke();
+    ring(lx + 34 * k, ly + 36 * k, 8 * k, 6 * k, '#8a8d91'); ring(lx + 66 * k, ly + 64 * k, 8 * k, 6 * k, '#8a8d91');
+    text(NAME, M + 112, 132, '600 50px', '#e4e6eb');
+    const names = Object.keys(res.sites);
+    const rows = Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
+    const total = rows.reduce((a, t) => a + res.hidden[t], 0);
+    text(total.toLocaleString(), M - 8, 368, '800 200px', '#fff');
+    text((total === 1 ? 'post' : 'posts') + ' hidden from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 37 : 48) + 'px', '#e4e6eb');
+    text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 530, '400 34px', '#b0b3b8');
+    if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 580, '400 34px', '#b0b3b8');
+    const top = names.length > 1 ? 660 : 625, step = Math.min(64, (940 - top) / Math.max(1, Math.min(7, rows.length) - 1));
+    rows.slice(0, 7).forEach((t, i) => {
+      const y = top + i * step, bx = 460, bw = 360;
+      text(CARD_LABEL[t] || t, M, y, '400 38px', '#e4e6eb');
+      g.fillStyle = RED; g.fillRect(bx, y - 25, Math.max(6, bw * res.hidden[t] / res.hidden[rows[0]]), 24);
+      text(res.hidden[t].toLocaleString(), S - M, y, '600 38px', '#e4e6eb', 'right');
+    });
+    text('Clean yours, free:  ' + PAGE, M, 1010, '600 38px', '#fff');
+    return cv;
+  };
+  // pending: a promise of { res, note }; the box opens at once and the picture follows
+  const openCard = pending => {
+    const back = el('div', 'position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);font:14px/1.4 system-ui,sans-serif');
+    back.className = 'fc-card'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-label', 'Share my results');
+    const box = el('div', 'box-sizing:border-box;width:min(420px,calc(100vw - 24px),calc(100vh - 130px));padding:12px;border-radius:12px;background:#242526;color:#e4e6eb');
+    const bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px'), note = el('div', 'margin-top:8px;color:#b0b3b8;font-size:12px');
+    note.setAttribute('role', 'status');
+    const close = () => { back.remove(); removeEventListener('keydown', esc, true); };
+    const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const button = (label, main, fn) => {
+      const b = el('button', 'cursor:pointer;padding:7px 14px;border-radius:6px;border:1px solid ' + (main ? RED : '#5d6064') + ';background:' + (main ? RED : 'transparent') + ';color:#fff;font:600 14px/1.2 system-ui,sans-serif', label);
+      b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b);
+    };
+    // made ahead of the tap: browsers only allow sharing and copying right after one
+    // (canShare is false where the site itself forbids sharing; a phone then gets Save, since apps rarely take a pasted picture)
+    let file = null;
+    note.textContent = 'Adding up your browsers...';
+    pending.then(({ res, note: why }) => {
+    if (!back.isConnected) return; // closed while waiting
+    const cv = drawCard(res);
+    cv.style.cssText = 'display:block;width:100%;height:auto;border-radius:8px';
+    box.prepend(cv); note.textContent = why;
+    const save = () => { const a = el('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note.textContent = 'Saved to your downloads.  Add it to a post as a photo.'; };
+    cv.toBlob(blob => {
+      if (!blob) { note.textContent = 'This browser couldn\'t make the picture.'; return; }
+      file = new File([blob], 'feed-cleaner-results.png', { type: 'image/png' });
+      const failed = what => e => { if (e && e.name === 'AbortError') return; note.textContent = what + ' didn\'t work here.  Use Save instead.'; };
+      let canShare = false; try { canShare = TOUCH && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) {}
+      if (canShare) button('Share', true, () => { navigator.share({ files: [file], text: 'https://' + PAGE + '/' }).catch(failed('Sharing')); });
+      else if (!TOUCH && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem === 'function') button('Copy picture', true, () => { navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => { note.textContent = 'Copied.  Paste it into a new post.'; }, failed('Copying')); });
+      button('Save', !bar.childElementCount, save);
+      button('Close', false, close);
+    }, 'image/png');
+    });
+    box.append(bar, note); back.appendChild(box);
+    back.addEventListener('click', e => { e.stopPropagation(); if (e.target === back) close(); });
+    addEventListener('keydown', esc, true);
+    document.body.appendChild(back);
+  };
+
+  // ---- one scrambled ID for the account you're signed in to, the same in all your browsers, so their counts can be added up ----
+  // the account number itself is never sent; the blog scrambles this again with its own secret before saving it
+  const scramble = async (fam, acct) => {
+    const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(String(acct)), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('feed-cleaner|' + fam), iterations: 300000 }, key, 256);
+    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+  };
+  const API = 'https://blog.throbs.net/wp-json/cleaner/v1/';
+  const askBlog = (path, data) => new Promise(ok => {
+    const no = () => ok(null);
+    GM_xmlhttpRequest({ method: 'POST', url: API + path, data: JSON.stringify(data), headers: { 'Content-Type': 'application/json' }, timeout: 8000, anonymous: true,
+      onload: r => { try { ok(r.status === 200 ? JSON.parse(r.responseText) : null); } catch (e) { no(); } }, onerror: no, ontimeout: no });
+  });
+
   // ---- the controls for one site.  cfg:
   //   site       'Facebook' / 'LinkedIn' (shown beside the name)
   //   about      the page the name links to
@@ -104,6 +224,7 @@
   //   side       'right' or 'left': which bottom corner the controls start in
   //   posKey, lifeKey, teleKey   where the spot, the lifetime totals and the last report are saved
   //   tool       the name this site's counts are reported under; teleNames renames a type in the report ({ others: 'randos' })
+  //   account    () => a promise of the signed-in account's number on this site, or null
   //   onSetting  k => {} called after a setting changes
   const startUI = cfg => {
     const { opt, side } = cfg, other = side === 'right' ? 'left' : 'right';
@@ -119,6 +240,12 @@
       life = readLife(); // another tab may have added to it
       life.seen += c.seen - sent.seen; life.plain += c.plain - sent.plain;
       cfg.types.forEach(([k]) => { life.hidden[k] += c.hidden[k] - sent.hidden[k]; });
+      // the same additions kept by day, for the last 7 days on the share picture (an Undo can lower a day, never below zero)
+      if (!life.daysFrom) life.daysFrom = dayKey();
+      const days = life.days = life.days || {}, d = days[dayKey()] = days[dayKey()] || { seen: 0, hidden: zero() };
+      d.seen = Math.max(0, d.seen + c.seen - sent.seen);
+      cfg.types.forEach(([k]) => { d.hidden[k] = Math.max(0, (d.hidden[k] || 0) + c.hidden[k] - sent.hidden[k]); });
+      const oldest = dayKey(6); Object.keys(days).forEach(k => { if (k < oldest) delete days[k]; });
       sent = c;
       store.set(cfg.lifeKey, life);
       shareCounts();
@@ -138,6 +265,61 @@
       e.opts = Object.keys(cfg.opt).filter(k => cfg.opt[k] === true).join(',');
       return e;
     };
+    // what to call this browser in your own list
+    const myName = () => {
+      const u = navigator.userAgent, d = navigator.userAgentData, major = v => String(v).split('.')[0];
+      const list = ((hiUA && hiUA.fullVersionList) || (d && d.brands) || []).filter(b => !/^Not|Not.?A.?Brand/i.test(b.brand));
+      const b = list.find(x => x.brand !== 'Chromium') || list[0];
+      const m = /(Edg|EdgA|Firefox|OPR|SamsungBrowser|Chrome|Version)\/(\d+)/.exec(u.replace(/Chrome\/\d+(?=.*(Edg|EdgA|OPR|SamsungBrowser)\/)/, ''));
+      const browser = b ? b.brand.replace(/^(Microsoft|Google) /, '') + ' ' + major(b.version) : m ? ({ Edg: 'Edge', EdgA: 'Edge', OPR: 'Opera', SamsungBrowser: 'Samsung Internet', Version: 'Safari' }[m[1]] || m[1]) + ' ' + m[2] : 'Browser';
+      let system = d && d.platform || (/Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iOS' : /Mac/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : '');
+      const v = hiUA && hiUA.platformVersion ? +major(hiUA.platformVersion) : 0;
+      if (system === 'Windows') system += v >= 13 ? ' 11' : v ? ' 10' : ''; else if (v && system !== 'Linux') system += ' ' + v;
+      if (hiUA && hiUA.model) system += ' (' + hiUA.model + ')';
+      return { browser, system };
+    };
+    let acctP = null; // asked for once per page
+    const acctId = () => acctP = acctP || Promise.resolve().then(cfg.account).then(a => a ? scramble(cfg.tool.split('-')[0], a) : null).catch(() => null);
+    const shareName = k => (cfg.teleNames || {})[k] || k;
+    // counted here but not reported yet
+    const unsent = s => { const h = {}; Object.keys(life.hidden).forEach(k => { h[shareName(k)] = Math.max(0, life.hidden[k] - ((s.hidden || {})[k] || 0)); }); return { seen: Math.max(0, life.seen - (s.seen || 0)), hidden: h }; };
+    const askMine = async (path, more) => {
+      const acct = await acctId(), inst = store.get('fc-install', null);
+      return acct && askBlog(path, Object.assign({ tool: cfg.tool, acct, id: inst && inst.id || '', day: dayKey() }, more));
+    };
+    // ---- the Browsers tab: every browser on your account, newest first ----
+    let mineAt = 0, mineList = null, mineMsg = '';
+    const loadMine = async () => {
+      if (Date.now() - mineAt < 60000) return;
+      mineAt = Date.now(); mineMsg = 'Loading...'; mineList = null; show();
+      const srv = opt.share && typeof GM_xmlhttpRequest === 'function' ? await askMine('mine') : null;
+      if (srv && srv.list) { mineList = srv.list; mineMsg = ''; }
+      else { mineAt = 0; mineMsg = !opt.share ? 'Turn on telemetry in settings to see your browsers here.' : !srv || !srv.ok ? 'Couldn\'t load your browsers.  Try again in a few minutes.' : !srv.here ? 'This browser joins with its next report, within about 5 minutes of use.' : 'To see the list here, open this tab in your first browser and ' + (TOUCH ? 'tap' : 'click') + ' Allow beside this one.'; }
+      show();
+    };
+    const drawMine = () => {
+      if (!mineList) return [el('div', 'max-width:280px;color:#b0b3b8', mineMsg)];
+      const t = el('table', 'border-collapse:collapse;width:100%;' + NUM), day = s => new Date(s * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).replace(/ /g, '\u00a0');
+      const cell = (tag, main, sub, right) => { const c = el(tag, 'padding:3px 0 3px ' + (right ? 12 : 0) + 'px;vertical-align:top;font-weight:400;text-align:' + (right ? 'right' : 'left') + ';color:' + (tag === 'th' ? '#9a9da2' : '#e4e6eb'), main); if (sub) c.appendChild(el('div', 'color:#9a9da2;font-size:11px', sub)); return c; };
+      const hr = el('tr'); ['Browser', 'First seen', 'Last seen', 'Cleaned'].forEach((h, i) => hr.appendChild(cell('th', h, '', i > 0))); t.appendChild(hr);
+      mineList.forEach(b => {
+        const tr = el('tr', 'border-top:1px solid #3e4042'), name = cell('td', b.browser || 'Browser', b.system + (b.me ? ' · this one' : ''));
+        if (!b.allowed) { const a = el('button', 'cursor:pointer;margin-top:2px;padding:1px 8px;border-radius:5px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 11px/1.5 system-ui,sans-serif', 'Allow'); a.type = 'button'; a.title = 'Let that browser see this list'; a.dataset.allow = b.key; name.appendChild(a); }
+        tr.append(name, cell('td', day(b.first), '', true), cell('td', day(b.last), '', true), cell('td', b.cleaned.toLocaleString(), (b.seen ? Math.round(100 * b.cleaned / b.seen) : 0) + '%', true)); t.appendChild(tr);
+      });
+      const wrap = el('div', 'max-height:min(320px,60vh);overflow-y:auto'); wrap.appendChild(t); return [wrap];
+    };
+    // what the share picture shows: all your browsers if sharing is on and the blog answers, else this one, and it says which
+    const cardData = async () => {
+      life = readLife();
+      const alone = note => ({ res: results(cfg.site, life), note });
+      if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return alone('This browser only: turn on telemetry in settings to add up all your browsers.');
+      const srv = await askMine('mine');
+      if (!srv || !srv.ok) return alone('This browser only: couldn\'t reach the combined counts.');
+      if (!srv.found) return alone('This browser only so far.  Others join as you use them.');
+      const res = combined(srv, cfg.site, cfg.tool, life, unsent(store.get(cfg.teleKey, null) || {}));
+      return { res, note: res.browsers > 1 ? '' : 'This browser only so far.  Others join as you use them.' };
+    };
     const shareCounts = () => {
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return;
       let s = store.get(cfg.teleKey, null);
@@ -147,9 +329,10 @@
       const inst = store.get('fc-install', null);
       if (inst && inst.id) s.id = inst.id;
       else { if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('fc-install', { id: s.id }); }
-      const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {} };
-      d.env = envInfo();
-      Object.keys(life.hidden).forEach(k => { d.hidden[(cfg.teleNames || {})[k] || k] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
+      const d = Object.assign({ tool: cfg.tool, v: VER, id: s.id, plain: Math.max(0, life.plain - s.plain), env: envInfo(), name: myName(), day: dayKey() }, unsent(s));
+      // what this browser reported before; the blog adds it to your combined total once, the first time it hears from this browser
+      d.base = { since: Math.floor(life.since / 1000), seen: s.seen, hidden: {} };
+      Object.keys(s.hidden).forEach(k => { d.base.hidden[shareName(k)] = s.hidden[k]; });
       if (!d.seen) return;
       // an Undo can lower the totals; remember the higher figure so a post is never reported twice
       const snap = { seen: Math.max(s.seen, life.seen), plain: Math.max(s.plain, life.plain), hidden: {} };
@@ -157,27 +340,29 @@
       // mark it sent first so two tabs don't both report; a failure, or a report the server skipped as too soon, goes again next time
       store.set(cfg.teleKey, Object.assign({}, s, { at: Date.now() }));
       const retry = () => {};
-      GM_xmlhttpRequest({ method: 'POST', url: 'https://blog.throbs.net/wp-json/cleaner/v1/hit', data: JSON.stringify(d), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
-        onload: r => { if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry });
+      acctId().then(acct => GM_xmlhttpRequest({ method: 'POST', url: API + 'hit', data: JSON.stringify(Object.assign(d, acct ? { acct } : {})), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
+        onload: r => { try { const a = JSON.parse(r.responseText); if (typeof a.early === 'boolean' && a.early !== early()) { setEarly(a.early); show(); } } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
     };
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
     const box = el('div', 'position:fixed;' + side + ':56px;bottom:8px;min-height:36px;box-sizing:border-box;display:flex;align-items:center;z-index:9999;padding:4px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:12px/1.4 system-ui,sans-serif;cursor:grab;user-select:none');
     const stats = el('div', 'position:fixed;z-index:10000;display:none;box-sizing:border-box;min-width:230px;max-width:calc(100vw - 8px);padding:6px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:12px/1.5 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6)');
-    let statTab = 0; // 0 = this session, 1 = total
+    let statTab = 0; // 0 = this session, 1 = total, 2 = browsers
     const NUM = 'font-variant-numeric:tabular-nums';
     const T0 = Date.now(); // when this page's count started
     const drawStats = c => {
-      const src = statTab ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
-      const note = statTab && cfg.note ? cfg.note() : '';
-      const sig = [statTab, src.seen, src.plain, life.since, note].concat(vals).join('|');
+      if (statTab === 2 && !early()) statTab = 0;
+      const src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
+      const note = statTab === 1 && cfg.note ? cfg.note() : '';
+      const sig = (statTab === 2 ? [2, mineMsg, JSON.stringify(mineList)] : [statTab, src.seen, src.plain, life.since, note]).concat(early(), statTab === 2 ? [] : vals).join('|');
       if (stats.dataset.v === sig) return;
       stats.dataset.v = sig;
       const tabs = el('div', 'display:flex;gap:14px;margin:-2px 0 4px;line-height:1.8');
-      ['This session', 'Total'].forEach((t, i) => {
+      ['This session', 'Total'].concat(early() ? 'Browsers' : []).forEach((t, i) => {
         const s = el('span', 'cursor:pointer;padding:0 1px;border-bottom:2px solid ' + (statTab === i ? RED : 'transparent') + ';color:' + (statTab === i ? '#e4e6eb' : '#9a9da2'), t);
         s.setAttribute('role', 'tab'); s.dataset.tab = i; tabs.appendChild(s);
       });
+      if (statTab === 2) { stats.replaceChildren(tabs, ...drawMine()); return; }
       const grid = el('div', 'display:grid;grid-template-columns:1fr auto;gap:1px 14px;' + NUM);
       // same rows and wording as the totals on the Feed Cleaner page; a removed background is one more kind of cleaning
       const rows = cfg.types.map(([, label], i) => [label, vals[i]]);
@@ -190,6 +375,10 @@
       const from = new Date(statTab ? life.since : T0);
       stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
       if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
+      if (early() && cfg.types.some(([k]) => life.hidden[k] > 0)) {
+        const b = el('button', 'display:block;width:100%;margin:6px 0 2px;padding:5px 10px;cursor:pointer;border-radius:6px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 12px/1.4 system-ui,sans-serif', 'Share my results');
+        b.type = 'button'; b.dataset.share = '1'; stats.appendChild(b);
+      }
     };
     const show = () => {
       const c = now();
@@ -204,7 +393,10 @@
       stats.style.left = Math.max(4, Math.min(side === 'right' ? b.right - w : b.left, innerWidth - 4 - w)) + 'px';
       stats.style.top = (b.top - stats.offsetHeight - 8 >= 4 ? b.top - stats.offsetHeight - 8 : b.bottom + 8) + 'px';
     };
-    stats.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); });
+    stats.addEventListener('click', e => {
+      const al = e.target.closest('[data-allow]');
+      if (al) { e.stopPropagation(); al.disabled = true; al.textContent = 'Allowing...'; askMine('allow', { key: al.dataset.allow }).then(r => { if (r && r.ok) { mineAt = 0; loadMine(); } else { al.disabled = false; al.textContent = 'Didn\'t work, try again'; } }); return; }
+      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData()); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab === 2) loadMine(); });
     const toggleStats = open => {
       if (!stats.isConnected) document.body.appendChild(stats);
       stats.style.display = (open === undefined ? stats.style.display !== 'block' : open) ? 'block' : 'none';
@@ -226,7 +418,7 @@
     about.href = cfg.about; about.target = '_blank'; about.rel = 'noopener'; about.title = 'About ' + NAME;
     about.addEventListener('mouseenter', () => { about.style.textDecoration = 'underline'; });
     about.addEventListener('mouseleave', () => { about.style.textDecoration = 'none'; });
-    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer', 'v' + VER);
+    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer;user-select:none', verLabel());
     verEl.setAttribute('role', 'button'); verEl.title = 'Check for updates';
     head.append(mark, about, el('span', 'color:#b0b3b8', '· ' + cfg.site), verEl);
     panel.appendChild(head);
@@ -245,23 +437,39 @@
     syncSubs();
     // ---- Debug labels are for the author: the option stays hidden unless you press Ctrl+Alt+D (or tap the version number 5 times) ----
     const dev = () => String(store.get('fbc-dev', 0)) === '1';
+    // early mode: one switch for all your browsers
+    const earlyRow = el('label', 'display:none;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb'), earlyBox = el('input', 'width:13px;height:13px;margin:0;accent-color:#5d6064'), earlyText = el('span', '', 'Early features, on all my browsers');
+    earlyBox.type = 'checkbox'; earlyRow.append(earlyBox, earlyText); panel.appendChild(earlyRow);
+    earlyBox.addEventListener('change', async () => {
+      const on = earlyBox.checked; earlyBox.disabled = true; earlyText.textContent = 'Saving...';
+      const r = opt.share && typeof GM_xmlhttpRequest === 'function' ? await askMine('early', { on }) : null, ok = !!(r && r.ok);
+      earlyBox.disabled = false; if (ok) { setEarly(on); verEl.textContent = verLabel(); } else earlyBox.checked = early();
+      earlyText.textContent = ok ? 'Early features, on all my browsers' : opt.share ? 'Couldn\'t save: try again after about 5 minutes of use' : 'Turn on telemetry first';
+    });
     const syncDev = init => {
+      earlyRow.style.display = dev() ? 'flex' : 'none'; earlyBox.checked = early();
       if (!boxes.debug) return;
-      boxes.debug.parentElement.style.display = dev() ? '' : 'none';
+      boxes.debug.parentElement.style.display = dev() ? 'flex' : 'none';
       if (!dev() && opt.debug) { opt.debug = false; boxes.debug.checked = false; save(); if (!init) cfg.onSetting('debug'); }
     };
     const toggleDev = () => { store.set('fbc-dev', dev() ? '0' : '1'); syncDev(); };
     addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && /^d$/i.test(e.key)) { e.preventDefault(); toggleDev(); } });
-    // the version: one tap checks GitHub for a newer one now; five quick taps open the developer rows
-    let taps = [], verBusy = false;
-    verEl.addEventListener('click', e => {
-      e.stopPropagation();
-      const t = Date.now(); taps = taps.filter(x => t - x < 2000).concat(t); if (taps.length >= 5) { taps = []; toggleDev(); }
+    // the version: one tap checks GitHub for a newer one; five quick taps show or hide the developer rows
+    // The check waits for the tapping to stop, so nothing moves under your finger, and stray taps just after the menu changes size are ignored, on the page too.
+    let taps = [], verBusy = false, verWait = 0, calmUntil = 0;
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(t => addEventListener(t, e => { if (Date.now() < calmUntil) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
+    const checkVer = () => {
       if (verBusy) return; verBusy = true; verEl.textContent = 'Checking...';
-      checkLatest(cfg.site, true, latest => { verEl.textContent = latest === null ? 'Check failed' : latest > VER ? 'v' + latest + ' is out' : 'Up to date'; setTimeout(() => { verEl.textContent = 'v' + VER; verBusy = false; }, 3000); });
+      checkLatest(cfg.site, true, latest => { verEl.textContent = latest === null ? 'Check failed' : latest > VER ? 'v' + latest + ' is out' : 'Up to date'; setTimeout(() => { verEl.textContent = verLabel(); verBusy = false; }, 3000); });
+    };
+    verEl.addEventListener('click', e => {
+      e.stopPropagation(); clearTimeout(verWait);
+      const t = Date.now(); taps = taps.filter(x => t - x < 3000).concat(t);
+      if (taps.length < 5) { verWait = setTimeout(checkVer, 700); return; }
+      taps = []; calmUntil = t + 1000; toggleDev(); place();
     });
     syncDev(true);
-    gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') toggleStats(false); show(); place(); });
+    gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') { toggleStats(false); earlyBox.checked = early(); if (!verBusy) verEl.textContent = verLabel(); } show(); place(); });
 
     // a click anywhere else closes the menu
     document.addEventListener('click', e => { if (panel.style.display === 'block' && !panel.contains(e.target) && !gear.contains(e.target)) { panel.style.display = 'none'; place(); } });
@@ -614,7 +822,7 @@
     const m = msg + '  [' + cs.position + ' h' + Math.round(r.height) + ' kids' + el.children.length + ']';
     if (d.textContent !== m) d.textContent = m;
   };
-  const OPTIONS = [['friends', 'Open the Friends feed'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['nags', 'Close "Get the app" popups'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous counts and browser details'], ['debug', 'Debug labels']];
+  const OPTIONS = [['friends', 'Open the Friends feed'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['nags', 'Close "Get the app" popups'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']];
   const applySettings = k => {
     if (k === 'debug' && !opt.debug) document.querySelectorAll('.fbmc-dbg').forEach(d => d.remove());
     if (k === 'debug' || k === 'strangers' || k === 'ai') { document.querySelectorAll('[data-fbmc="post"], [data-fbmc="shown"]').forEach(p => delete p.dataset.fbmc); }
@@ -628,7 +836,7 @@
     site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'right',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts, plain: plained, hidden: { ads, suggestions: sugg, strangers, ai, reels } }),
-    note: knownText, posKey: 'fbc-pos-mobile', lifeKey: 'fbc-life-mobile', teleKey: 'fbc-tele-mobile', tool: 'fb-mobile', onSetting: k => applySettings(k),
+    note: knownText, posKey: 'fbc-pos-mobile', lifeKey: 'fbc-life-mobile', teleKey: 'fbc-tele-mobile', tool: 'fb-mobile', account: async () => (document.cookie.match(/c_user=(\d+)/) || [])[1] || null, onSetting: k => applySettings(k),
   });
   const { gear, panel, box } = ui;
   K.start();
@@ -1019,7 +1227,7 @@
     });
   };
 
-  const OPTIONS = [['friends', 'Open the Friends feed'], ['sidebar', 'Hide Sponsored ads in the right column'], ['widen', 'Widen the feed into that space', 'sidebar'], ['slimnav', 'Fit the left menu to its items'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous counts and browser details'], ['debug', 'Debug labels']];
+  const OPTIONS = [['friends', 'Open the Friends feed'], ['sidebar', 'Hide Sponsored ads in the right column'], ['widen', 'Widen the feed into that space', 'sidebar'], ['slimnav', 'Fit the left menu to its items'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']];
   // ---- right column: hide its Sponsored ads; optionally drop the whole column and widen the feed into the space ----
   const OTHER_RAIL = /^(Contacts|Birthdays|Group chats|Community chats|Friend requests|Your Pages and profiles)$/;
   const bare = el => el.textContent.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim(); // Facebook pads labels with invisible characters
@@ -1178,7 +1386,7 @@
     site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts.size + blocks + reels, plain: plained, hidden: { ads: ads.size, suggestions: sugg.size + blocks, strangers: strangers.size, ai: ai.size, reels } }),
-    note: K.knownText, posKey: 'fbc-pos-desktop', lifeKey: 'fbc-life-desktop', teleKey: 'fbc-tele-desktop', tool: 'fb-desktop', onSetting: k => applySettings(k),
+    note: K.knownText, posKey: 'fbc-pos-desktop', lifeKey: 'fbc-life-desktop', teleKey: 'fbc-tele-desktop', tool: 'fb-desktop', account: async () => (document.cookie.match(/c_user=(\d+)/) || [])[1] || null, onSetting: k => applySettings(k),
   });
   const { gear, panel, box } = ui;
   K.start();
@@ -1481,10 +1689,10 @@
   };
   ui = startUI({
     site: 'LinkedIn', about: 'https://blog.throbs.net/feed-cleaner/#linkedin', opt, optKey: 'lic-settings', side,
-    options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous counts and browser details'], ['debug', 'Debug labels']]),
+    options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']]),
     types: [['reactions', 'Reactions'], ['comments', 'Comments'], ['others', 'Randos']], teleNames: { others: 'randos' },
     counts: () => ({ seen: Object.keys(seen).length, hidden: { reactions: count.reactions, comments: count.comments, others: count.others } }),
-    posKey: phone ? 'lic-pos-mobile' : 'lic-pos-desktop', lifeKey: 'lic-life', teleKey: 'lic-tele', tool: 'li', onSetting: k => applySettings(k),
+    posKey: phone ? 'lic-pos-mobile' : 'lic-pos-desktop', lifeKey: 'lic-life', teleKey: 'lic-tele', tool: 'li', account: async () => { const t = (document.cookie.match(/JSESSIONID="?([^";]+)/) || [])[1]; return t ? (await (await fetch('/voyager/api/me', { headers: { 'csrf-token': t, accept: 'application/json' } })).json()).plainId || null : null; }, onSetting: k => applySettings(k),
   });
   const { gear, panel, box } = ui;
   // ---- main pass ----
