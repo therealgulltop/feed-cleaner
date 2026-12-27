@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      103
+// @version      104
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '103';
+  root.dataset.feedCleaner = '104';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 103, NAME = 'Feed Cleaner';
+  const VER = 104, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -143,7 +143,7 @@
     text((total === 1 ? 'post' : 'posts') + ' cleaned from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 37 : 48) + 'px', '#e4e6eb');
     text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 530, '400 34px', '#b0b3b8');
     if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 580, '400 34px', '#b0b3b8');
-    const top = names.length > 1 ? 660 : 625, step = Math.min(64, (940 - top) / Math.max(1, Math.min(7, rows.length) - 1));
+    const top = names.length > 1 ? 660 : 625, step = Math.min(64, (900 - top) / Math.max(1, Math.min(7, rows.length) - 1));
     rows.slice(0, 7).forEach((t, i) => {
       const y = top + i * step, bx = 460, bw = 360;
       text(CARD_LABEL[t] || t, M, y, '400 38px', '#e4e6eb');
@@ -153,8 +153,16 @@
     text('Clean yours, free:  ' + PAGE, M, 1010, '600 38px', '#fff');
     return cv;
   };
+  // ---- filling in a new post for you (computer layouts).  It stops there: posting is always your own click ----
+  const waitFor = async (find, ms = 8000) => { for (const t = Date.now(); Date.now() - t < ms;) { const v = find(); if (v) return v; await new Promise(r => setTimeout(r, 150)); } throw new Error('not found'); };
+  const paste = (box, data) => { box.focus(); const d = new DataTransfer(); if (typeof data === 'string') d.setData('text/plain', data); else d.items.add(data); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); };
+  // the new post's empty text box; one you've already started is left alone
+  const emptyBox = async find => { const box = await waitFor(find); await new Promise(r => setTimeout(r, 400)); if (box.innerText.trim()) throw new Error('started'); return box; };
+  const postText = res => 'Feed Cleaner cleaned ' + cleanedOf(res).toLocaleString() + ' posts out of my ' + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: https://' + PAGE + '/';
+
+  // draft: ({ file, text }) => {} fills in a new post on this site, or undefined where that isn't possible
   // pending: a promise of { res, note }; the box opens at once and the picture follows
-  const openCard = pending => {
+  const openCard = (pending, draft) => {
     const back = el('div', 'position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);font:14px/1.4 system-ui,sans-serif');
     back.className = 'fc-card'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-label', 'Share my results');
     const box = el('div', 'box-sizing:border-box;width:min(420px,calc(100vw - 24px),calc(100vh - 130px));padding:12px;border-radius:12px;background:#242526;color:#e4e6eb');
@@ -181,8 +189,12 @@
       file = new File([blob], 'feed-cleaner-results.png', { type: 'image/png' });
       const failed = what => e => { if (e && e.name === 'AbortError') return; note.textContent = what + ' didn\'t work here.  Use Save instead.'; };
       let canShare = false; try { canShare = TOUCH && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) {}
+      if (draft) button('Start my post', true, () => {
+        back.style.display = 'none'; // the site's own box opens in its place
+        draft({ file, text: postText(res) }).then(close, e => { back.style.display = 'flex'; note.textContent = e.message === 'started' ? 'You already have a post started, so I left it alone.' : 'Couldn\'t fill in the post here.  Use Copy picture instead.'; });
+      });
       if (canShare) button('Share', true, () => { navigator.share({ files: [file], text: 'https://' + PAGE + '/' }).catch(failed('Sharing')); });
-      else if (!TOUCH && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem === 'function') button('Copy picture', true, () => { navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => { note.textContent = 'Copied.  Paste it into a new post.'; }, failed('Copying')); });
+      else if (!TOUCH && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem === 'function') button('Copy picture', !draft, () => { navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => { note.textContent = 'Copied.  Paste it into a new post.'; }, failed('Copying')); });
       button('Save', !bar.childElementCount, save);
       button('Close', false, close);
     }, 'image/png');
@@ -219,6 +231,7 @@
   //   posKey, lifeKey, teleKey   where the spot, the lifetime totals and the last report are saved
   //   tool       the name this site's counts are reported under; teleNames renames a type in the report ({ others: 'randos' })
   //   account    () => a promise of the signed-in account's number on this site, or null
+  //   draft      optional: fills in a new post on this site, see openCard
   //   onSetting  k => {} called after a setting changes
   const startUI = cfg => {
     const { opt, side } = cfg, other = side === 'right' ? 'left' : 'right';
@@ -419,7 +432,7 @@
       stats.style.top = (b.top - stats.offsetHeight - 8 >= 4 ? b.top - stats.offsetHeight - 8 : b.bottom + 8) + 'px';
     };
     stats.addEventListener('click', e => {
-      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData()); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab && early()) loadMine(); });
+      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData(), cfg.draft); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab && early()) loadMine(); });
     const toggleStats = open => {
       if (!stats.isConnected) document.body.appendChild(stats);
       stats.style.display = (open === undefined ? stats.style.display !== 'block' : open) ? 'block' : 'none';
@@ -1408,6 +1421,13 @@
     tick();
   };
   ui = startUI({
+    draft: async ({ file, text }) => {
+      (await waitFor(() => [...document.querySelectorAll('[role="main"] [role="button"]')].find(b => /^What's on your mind/.test(b.textContent.trim()) && b.offsetParent))).click();
+      const find = () => document.querySelector('[role="dialog"] [contenteditable="true"][role="textbox"]'), box = await emptyBox(find);
+      // the picture first, so Facebook doesn't make a preview of the link instead
+      paste(box, file); await waitFor(() => box.closest('[role="dialog"]').querySelector('img[src^="blob:"]'));
+      paste(await waitFor(find), text); await waitFor(() => find().innerText.trim());
+    },
     site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts.size + blocks + reels, plain: plained, hidden: { ads: ads.size, suggestions: sugg.size + blocks, strangers: strangers.size, ai: ai.size, reels } }),
@@ -1713,6 +1733,24 @@
     tick();
   };
   ui = startUI({
+    draft: phone ? undefined : async ({ file, text }) => {
+      (await waitFor(() => [...document.querySelectorAll('button,a,[role="button"]')].find(b => /^Start a post$/i.test(b.textContent.trim()) && b.offsetParent))).click();
+      const box = await emptyBox(() => document.querySelector('dialog [contenteditable="true"],[role="dialog"] [contenteditable="true"]'));
+      paste(box, text); await waitFor(() => box.innerText.trim());
+      // LinkedIn ignores a pasted picture: use its Media button, and hand the picture to the file box instead of letting the file picker open
+      let input = null;
+      const catchPicker = e => { const t = e.composedPath()[0]; if (t.tagName === 'INPUT' && t.type === 'file') { input = t; e.preventDefault(); } };
+      addEventListener('click', catchPicker, true);
+      const inDialog = re => [...document.querySelectorAll('dialog button,[role="dialog"] button')].find(b => re.test(b.getAttribute('aria-label') || b.textContent.trim()) && b.offsetParent && !b.disabled);
+      try {
+        (await waitFor(() => inDialog(/^(Media|Add media|Photo)$/i))).click();
+        await waitFor(() => input);
+      } finally { removeEventListener('click', catchPicker, true); }
+      const d = new DataTransfer(); d.items.add(file); input.files = d.files;
+      ['input', 'change'].forEach(t => input.dispatchEvent(new Event(t, { bubbles: true })));
+      (await waitFor(() => inDialog(/^Next$/))).click(); // from LinkedIn's picture editor back to the post
+      await waitFor(() => !inDialog(/^Next$/));
+    },
     site: 'LinkedIn', about: 'https://blog.throbs.net/feed-cleaner/#linkedin', opt, optKey: 'lic-settings', side,
     options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']]),
     types: [['reactions', 'Reactions'], ['comments', 'Comments'], ['others', 'Randos']], teleNames: { others: 'randos' },
