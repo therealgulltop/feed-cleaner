@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      104
+// @version      105
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '104';
+  root.dataset.feedCleaner = '105';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 104, NAME = 'Feed Cleaner';
+  const VER = 105, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -124,11 +124,15 @@
   // the same kinds as the menu names them, in the order the Total tab lists them
   const ROW_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Randos', ai: 'AI content', reels: 'Reels', reactions: 'Reactions', comments: 'Comments', plain: 'Backgrounds removed' };
   const drawCard = res => {
-    const S = 1080, M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
-    cv.width = cv.height = S;
+    const names = Object.keys(res.sites);
+    const rows = Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
+    // as tall as its rows need, at least square, so every kind is listed and they add up to the total
+    const top = names.length > 1 ? 665 : 625, step = 58, last = top + (rows.length - 1) * step;
+    const S = 1080, H = Math.max(S, last + 170), M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
+    cv.width = S; cv.height = H;
     const text = (t, x, y, font, color, align) => { g.font = font + ' ' + F; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
     const ring = (x, y, rad, w, color) => { g.beginPath(); g.arc(x, y, rad, 0, 7); g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
-    g.fillStyle = '#18191a'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#18191a'; g.fillRect(0, 0, S, H);
     g.fillStyle = RED; g.fillRect(0, 0, S, 14);
     // the logo, same shape as logo()
     const lx = M, ly = 70, k = .9;
@@ -136,21 +140,21 @@
     g.beginPath(); g.moveTo(lx + 69 * k, ly + 31 * k); g.lineTo(lx + 31 * k, ly + 69 * k); g.lineCap = 'round'; g.stroke();
     ring(lx + 34 * k, ly + 36 * k, 8 * k, 6 * k, '#8a8d91'); ring(lx + 66 * k, ly + 64 * k, 8 * k, 6 * k, '#8a8d91');
     text(NAME, M + 112, 132, '600 50px', '#e4e6eb');
-    const names = Object.keys(res.sites);
-    const rows = Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
     const total = rows.reduce((a, t) => a + res.hidden[t], 0);
     text(total.toLocaleString(), M - 8, 368, '800 200px', '#fff');
-    text((total === 1 ? 'post' : 'posts') + ' cleaned from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 37 : 48) + 'px', '#e4e6eb');
+    text((total === 1 ? 'post' : 'posts') + ' cleaned from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 35 : 48) + 'px', '#e4e6eb');
     text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 530, '400 34px', '#b0b3b8');
     if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 580, '400 34px', '#b0b3b8');
-    const top = names.length > 1 ? 660 : 625, step = Math.min(64, (900 - top) / Math.max(1, Math.min(7, rows.length) - 1));
-    rows.slice(0, 7).forEach((t, i) => {
-      const y = top + i * step, bx = 460, bw = 360;
-      text(CARD_LABEL[t] || t, M, y, '400 38px', '#e4e6eb');
-      g.fillStyle = RED; g.fillRect(bx, y - 25, Math.max(6, bw * res.hidden[t] / res.hidden[rows[0]]), 24);
-      text(res.hidden[t].toLocaleString(), S - M, y, '600 38px', '#e4e6eb', 'right');
+    // the bars start after the longest label and stop before the longest number
+    const label = t => CARD_LABEL[t] || t, wide = (list, font) => { g.font = font + ' ' + F; return Math.max(0, ...list.map(t => g.measureText(t).width)); };
+    const bx = M + wide(rows.map(label), '400 36px') + 32, bw = S - M - wide(rows.map(t => res.hidden[t].toLocaleString()), '600 36px') - 32 - bx;
+    rows.forEach((t, i) => {
+      const y = top + i * step;
+      text(label(t), M, y, '400 36px', '#e4e6eb');
+      g.fillStyle = RED; g.fillRect(bx, y - 24, Math.max(6, bw * res.hidden[t] / res.hidden[rows[0]]), 24);
+      text(res.hidden[t].toLocaleString(), S - M, y, '600 36px', '#e4e6eb', 'right');
     });
-    text('Clean yours, free:  ' + PAGE, M, 1010, '600 38px', '#fff');
+    text('Clean yours, free:  ' + PAGE, M, H - 70, '600 38px', '#fff');
     return cv;
   };
   // ---- filling in a new post for you (computer layouts).  It stops there: posting is always your own click ----
@@ -182,6 +186,7 @@
     if (!back.isConnected) return; // closed while waiting
     const cv = drawCard(res);
     cv.style.cssText = 'display:block;width:100%;height:auto;border-radius:8px';
+    box.style.width = 'min(420px,calc(100vw - 24px),calc((100vh - 130px) * ' + (cv.width / cv.height).toFixed(3) + '))';
     box.prepend(cv); note.textContent = why;
     const save = () => { const a = el('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note.textContent = 'Saved to your downloads.  Add it to a post as a photo.'; };
     cv.toBlob(blob => {
