@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      99
+// @version      100
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,12 +22,12 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '99';
+  root.dataset.feedCleaner = '100';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 99, NAME = 'Feed Cleaner';
+  const VER = 100, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
-  // Switched on from the hidden developer rows, saved on the blog, and picked up by all your browsers with their next report.
+  // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
   const early = () => store.get('fc-early', 0) === 1;
   const setEarly = on => store.set('fc-early', on ? 1 : 0);
   const verLabel = () => 'v' + VER + (early() ? ' early' : '');
@@ -287,14 +287,25 @@
       const acct = await acctId(), inst = store.get('fc-install', null);
       return acct && askBlog(path, Object.assign({ tool: cfg.tool, acct, id: inst && inst.id || '', day: dayKey() }, more));
     };
+    let earlyBusy = false;
+    const takeEarly = a => { if (!earlyBusy && a && typeof a.early === 'boolean' && a.early !== early()) { setEarly(a.early); show(); earlyBox.checked = early(); if (!verBusy) verEl.textContent = verLabel(); } };
+    // has another of your browsers switched early mode?  asked at most every 5 minutes, or every 10 seconds when you open the menu
+    const checkEarly = gap => {
+      if (!opt.share || typeof GM_xmlhttpRequest !== 'function' || Date.now() - store.get('fc-early-at', 0) < gap) return;
+      store.set('fc-early-at', Date.now()); askMine('mine').then(takeEarly);
+    };
     // ---- the Browsers tab: every browser on your account, newest first ----
     let mineAt = 0, mineList = null, mineMsg = '';
     const loadMine = async () => {
       if (Date.now() - mineAt < 60000) return;
       mineAt = Date.now(); mineMsg = 'Loading...'; mineList = null; show();
       const srv = opt.share && typeof GM_xmlhttpRequest === 'function' ? await askMine('mine') : null;
-      if (srv && srv.list) { mineList = srv.list; mineMsg = ''; }
-      else { mineAt = 0; mineMsg = !opt.share ? 'Turn on telemetry in settings to see your browsers here.' : !srv || !srv.ok ? 'Couldn\'t load your browsers.  Try again in a few minutes.' : !srv.here ? 'This browser joins with its next report, within about 5 minutes of use.' : 'To see the list here, open this tab in your first browser and ' + (TOUCH ? 'tap' : 'click') + ' Allow beside this one.'; }
+      if (srv && srv.ok) {
+        mineList = srv.list || []; mineMsg = '';
+        // not reported yet: list this browser from its own counts
+        if (!srv.here) mineList = [Object.assign(myName(), { me: true, first: life.since / 1000, last: Date.now() / 1000, seen: life.seen, cleaned: Object.values(life.hidden).reduce((a, b) => a + b, 0) })].concat(mineList);
+      }
+      else { mineAt = 0; mineMsg = opt.share ? 'Couldn\'t load your browsers.  Try again in a few minutes.' : 'Turn on telemetry in settings to see your browsers here.'; }
       show();
     };
     const drawMine = () => {
@@ -304,7 +315,6 @@
       const hr = el('tr'); ['Browser', 'First seen', 'Last seen', 'Cleaned'].forEach((h, i) => hr.appendChild(cell('th', h, '', i > 0))); t.appendChild(hr);
       mineList.forEach(b => {
         const tr = el('tr', 'border-top:1px solid #3e4042'), name = cell('td', b.browser || 'Browser', b.system + (b.me ? ' · this one' : ''));
-        if (!b.allowed) { const a = el('button', 'cursor:pointer;margin-top:2px;padding:1px 8px;border-radius:5px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 11px/1.5 system-ui,sans-serif', 'Allow'); a.type = 'button'; a.title = 'Let that browser see this list'; a.dataset.allow = b.key; name.appendChild(a); }
         tr.append(name, cell('td', day(b.first), '', true), cell('td', day(b.last), '', true), cell('td', b.cleaned.toLocaleString(), (b.seen ? Math.round(100 * b.cleaned / b.seen) : 0) + '%', true)); t.appendChild(tr);
       });
       const wrap = el('div', 'max-height:min(320px,60vh);overflow-y:auto'); wrap.appendChild(t); return [wrap];
@@ -341,7 +351,7 @@
       store.set(cfg.teleKey, Object.assign({}, s, { at: Date.now() }));
       const retry = () => {};
       acctId().then(acct => GM_xmlhttpRequest({ method: 'POST', url: API + 'hit', data: JSON.stringify(Object.assign(d, acct ? { acct } : {})), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
-        onload: r => { try { const a = JSON.parse(r.responseText); if (typeof a.early === 'boolean' && a.early !== early()) { setEarly(a.early); show(); } } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
+        onload: r => { try { const a = JSON.parse(r.responseText); takeEarly(a); } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
     };
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
@@ -394,8 +404,6 @@
       stats.style.top = (b.top - stats.offsetHeight - 8 >= 4 ? b.top - stats.offsetHeight - 8 : b.bottom + 8) + 'px';
     };
     stats.addEventListener('click', e => {
-      const al = e.target.closest('[data-allow]');
-      if (al) { e.stopPropagation(); al.disabled = true; al.textContent = 'Allowing...'; askMine('allow', { key: al.dataset.allow }).then(r => { if (r && r.ok) { mineAt = 0; loadMine(); } else { al.disabled = false; al.textContent = 'Didn\'t work, try again'; } }); return; }
       if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData()); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab === 2) loadMine(); });
     const toggleStats = open => {
       if (!stats.isConnected) document.body.appendChild(stats);
@@ -441,9 +449,9 @@
     const earlyRow = el('label', 'display:none;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb'), earlyBox = el('input', 'width:13px;height:13px;margin:0;accent-color:#5d6064'), earlyText = el('span', '', 'Early features, on all my browsers');
     earlyBox.type = 'checkbox'; earlyRow.append(earlyBox, earlyText); panel.appendChild(earlyRow);
     earlyBox.addEventListener('change', async () => {
-      const on = earlyBox.checked; earlyBox.disabled = true; earlyText.textContent = 'Saving...';
+      const on = earlyBox.checked; earlyBox.disabled = true; earlyBusy = true; earlyText.textContent = 'Saving...';
       const r = opt.share && typeof GM_xmlhttpRequest === 'function' ? await askMine('early', { on }) : null, ok = !!(r && r.ok);
-      earlyBox.disabled = false; if (ok) { setEarly(on); verEl.textContent = verLabel(); } else earlyBox.checked = early();
+      earlyBox.disabled = false; earlyBusy = false; if (ok) { setEarly(on); verEl.textContent = verLabel(); } else earlyBox.checked = early();
       earlyText.textContent = ok ? 'Early features, on all my browsers' : opt.share ? 'Couldn\'t save: try again after about 5 minutes of use' : 'Turn on telemetry first';
     });
     const syncDev = init => {
@@ -469,7 +477,7 @@
       taps = []; calmUntil = t + 1000; toggleDev(); place();
     });
     syncDev(true);
-    gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') { toggleStats(false); earlyBox.checked = early(); if (!verBusy) verEl.textContent = verLabel(); } show(); place(); });
+    gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') { toggleStats(false); earlyBox.checked = early(); if (!verBusy) verEl.textContent = verLabel(); checkEarly(10000); } show(); place(); });
 
     // a click anywhere else closes the menu
     document.addEventListener('click', e => { if (panel.style.display === 'block' && !panel.contains(e.target) && !gear.contains(e.target)) { panel.style.display = 'none'; place(); } });
@@ -514,6 +522,7 @@
     addEventListener('resize', place);
     // once shortly after loading, then every 10 minutes, since the update usually lands while the tab is already open
     setTimeout(() => checkLatest(cfg.site), 5000);
+    setTimeout(() => checkEarly(REPORT), 2000);
     setInterval(() => checkLatest(cfg.site), 10 * 60000);
     return { gear, panel, box, stats, boxes, show, place, save };
   };
