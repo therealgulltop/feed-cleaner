@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      105
+// @version      106
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '105';
+  root.dataset.feedCleaner = '106';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 105, NAME = 'Feed Cleaner';
+  const VER = 106, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -57,7 +57,8 @@
   const loadOpt = (key, defaults) => Object.assign({}, defaults, store.get(key, {}));
   // every element is built with createElement: LinkedIn refuses innerHTML (Trusted Types)
   const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text != null) e.textContent = text; return e; };
-  const GLASS = 'background:rgba(36,37,38,.6);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border:1px solid rgba(255,255,255,.14)';
+  const SOFT = '#cfd2d6'; // secondary text: still quieter than the main text, but easy to read on the glass
+  const GLASS = 'background:rgba(36,37,38,.7);-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);border:1px solid rgba(255,255,255,.14)';
   const logo = () => {
     const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg');
     const add = (tag, a) => { const n = document.createElementNS(NS, tag); Object.keys(a).forEach(k => n.setAttribute(k, a[k])); s.appendChild(n); };
@@ -170,7 +171,7 @@
     const back = el('div', 'position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);font:14px/1.4 system-ui,sans-serif');
     back.className = 'fc-card'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-label', 'Share my results');
     const box = el('div', 'box-sizing:border-box;width:min(420px,calc(100vw - 24px),calc(100vh - 130px));padding:12px;border-radius:12px;background:#242526;color:#e4e6eb');
-    const bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px'), note = el('div', 'margin-top:8px;color:#b0b3b8;font-size:12px');
+    const bar = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px'), note = el('div', 'margin-top:8px;color:' + SOFT + ';font-size:14px');
     note.setAttribute('role', 'status');
     const close = () => { back.remove(); removeEventListener('keydown', esc, true); };
     const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -350,14 +351,14 @@
     const firstSeen = list => Math.min(...list.map(b => b.first)) * 1000;
     const drawMine = () => {
       const t = el('table', 'border-collapse:collapse;width:100%;' + NUM), day = s => new Date(s * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).replace(/ /g, '\u00a0');
-      const cell = (tag, main, sub, right) => { const c = el(tag, 'padding:3px 0 3px ' + (right ? 12 : 0) + 'px;vertical-align:top;font-weight:400;text-align:' + (right ? 'right' : 'left') + ';color:' + (tag === 'th' ? '#9a9da2' : '#e4e6eb'), main); if (sub) c.appendChild(el('div', 'color:#9a9da2;font-size:11px', sub)); return c; };
+      const cell = (tag, main, sub, right) => { const c = el(tag, 'padding:3px 0 3px ' + (right ? 12 : 0) + 'px;vertical-align:top;font-weight:400;text-align:' + (right ? 'right' : 'left') + ';color:' + (tag === 'th' ? SOFT : '#e4e6eb'), main); if (sub) c.appendChild(el('div', 'color:' + SOFT + ';font-size:13px', sub)); return c; };
       const hr = el('tr'); ['Browser', 'First seen', 'Last seen', 'Cleaned'].forEach((h, i) => hr.appendChild(cell('th', h, '', i > 0))); t.appendChild(hr);
       allRows().forEach(b => {
         const n = rowTotal(b);
         const tr = el('tr', 'border-top:1px solid #3e4042'), name = cell('td', b.browser || 'Browser', b.system + (b.me ? ' · this one' : ''));
         tr.append(name, cell('td', day(b.first), '', true), cell('td', day(b.last), '', true), cell('td', n.cleaned.toLocaleString(), (n.seen ? Math.round(100 * n.cleaned / n.seen) : 0) + '%', true)); t.appendChild(tr);
       });
-      const wrap = el('div', 'max-height:min(320px,60vh);overflow-y:auto'); wrap.appendChild(t); return mineMsg ? [wrap, el('div', 'max-width:280px;margin-top:4px;color:#9a9da2;font-size:11px', mineMsg)] : [wrap];
+      const wrap = el('div', 'max-height:min(320px,60vh);overflow-y:auto'); wrap.appendChild(t); return mineMsg ? [wrap, el('div', 'max-width:280px;margin-top:4px;color:' + SOFT + ';font-size:13px', mineMsg)] : [wrap];
     };
     // what the share picture shows: the last 7 days once there's a full week, else everything
     const cardData = async () => {
@@ -387,8 +388,8 @@
     };
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
-    const box = el('div', 'position:fixed;' + side + ':56px;bottom:8px;min-height:36px;box-sizing:border-box;display:flex;align-items:center;z-index:9999;padding:4px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:12px/1.4 system-ui,sans-serif;cursor:grab;user-select:none');
-    const stats = el('div', 'position:fixed;z-index:10000;display:none;box-sizing:border-box;min-width:230px;max-width:calc(100vw - 8px);padding:6px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:12px/1.5 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6)');
+    const box = el('div', 'position:fixed;' + side + ':56px;bottom:8px;min-height:36px;box-sizing:border-box;display:flex;align-items:center;z-index:9999;padding:4px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:13px/1.4 system-ui,sans-serif;cursor:grab;user-select:none');
+    const stats = el('div', 'position:fixed;z-index:10000;display:none;box-sizing:border-box;min-width:250px;max-width:calc(100vw - 8px);padding:6px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:14px/1.5 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6)');
     let statTab = 0; // 0 = this session, 1 = total, 2 = browsers
     const NUM = 'font-variant-numeric:tabular-nums';
     const T0 = Date.now(); // when this page's count started
@@ -401,7 +402,7 @@
       stats.dataset.v = sig;
       const tabs = el('div', 'display:flex;gap:14px;margin:-2px 0 4px;line-height:1.8');
       ['This session', 'Total'].concat(early() ? 'Browsers' : []).forEach((t, i) => {
-        const s = el('span', 'cursor:pointer;padding:0 1px;border-bottom:2px solid ' + (statTab === i ? RED : 'transparent') + ';color:' + (statTab === i ? '#e4e6eb' : '#9a9da2'), t);
+        const s = el('span', 'cursor:pointer;padding:0 1px;border-bottom:2px solid ' + (statTab === i ? RED : 'transparent') + ';color:' + (statTab === i ? '#e4e6eb' : SOFT), t);
         s.setAttribute('role', 'tab'); s.dataset.tab = i; tabs.appendChild(s);
       });
       if (statTab === 2) { stats.replaceChildren(tabs, ...drawMine()); return; }
@@ -410,16 +411,16 @@
       const rows = every ? Object.keys(ROW_LABEL).filter(k => sum.hidden[k] > 0).map(k => [ROW_LABEL[k], sum.hidden[k]]) : cfg.types.map(([, label], i) => [label, vals[i]]);
       if (!every && 'plain' in cfg.counts()) rows.push([ROW_LABEL.plain, src.plain || 0]);
       rows.forEach(([label, n]) => grid.append(el('span', '', label), el('span', 'text-align:right', n.toLocaleString())));
-      const tot = el('div', 'display:flex;justify-content:space-between;gap:14px;border-top:1px solid #3e4042;margin-top:4px;padding-top:4px;font-weight:700;font-size:15px;' + NUM);
+      const tot = el('div', 'display:flex;justify-content:space-between;gap:14px;border-top:1px solid #3e4042;margin-top:4px;padding-top:4px;font-weight:700;font-size:17px;' + NUM);
       tot.append(el('span', '', 'Total cleaned'), el('span', '', rows.reduce((a, r) => a + r[1], 0).toLocaleString()));
       stats.replaceChildren(tabs, grid, tot);
       // both tabs end the same way: when their count started (this page load, or the first count in this browser), as a full date and time
       const from = new Date(every ? firstSeen(every) : statTab ? life.since : T0);
-      if (every) stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', mineMsg || (every.length > 1 ? 'Your ' + every.length + ' browsers' + (Object.keys(sum.sites).length > 1 ? ', Facebook and LinkedIn' : '') : 'This browser only so far')));
-      stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
-      if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
+      if (every) stats.appendChild(el('div', 'color:' + SOFT + ';font-size:13px;margin-top:2px', mineMsg || (every.length > 1 ? 'Your ' + every.length + ' browsers' + (Object.keys(sum.sites).length > 1 ? ', Facebook and LinkedIn' : '') : 'This browser only so far')));
+      stats.appendChild(el('div', 'color:' + SOFT + ';font-size:13px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
+      if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:' + SOFT + ';font-size:13px', line))); // one fact per line
       if (early() && cfg.types.some(([k]) => life.hidden[k] > 0)) {
-        const b = el('button', 'display:block;width:100%;margin:6px 0 2px;padding:5px 10px;cursor:pointer;border-radius:6px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 12px/1.4 system-ui,sans-serif', 'Share my results');
+        const b = el('button', 'display:block;width:100%;margin:6px 0 2px;padding:5px 10px;cursor:pointer;border-radius:6px;border:1px solid ' + RED + ';background:transparent;color:#fff;font:600 14px/1.4 system-ui,sans-serif', 'Share my results');
         b.type = 'button'; b.dataset.share = '1'; stats.appendChild(b);
       }
     };
@@ -432,6 +433,7 @@
       if (stats.style.display !== 'block') return;
       drawStats(c);
       // above the counter, edges lined up on the side the controls sit, kept on screen
+      stats.style.left = '4px'; // measured with the whole width free, or it comes out too narrow
       const b = box.getBoundingClientRect(), w = stats.offsetWidth;
       stats.style.left = Math.max(4, Math.min(side === 'right' ? b.right - w : b.left, innerWidth - 4 - w)) + 'px';
       stats.style.top = (b.top - stats.offsetHeight - 8 >= 4 ? b.top - stats.offsetHeight - 8 : b.bottom + 8) + 'px';
@@ -453,23 +455,23 @@
     const gear = el('div', 'position:fixed;' + side + ':12px;bottom:8px;z-index:10000;width:36px;height:36px;padding:3px;box-sizing:border-box;border-radius:50%;' + GLASS + ';box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:pointer;user-select:none');
     gear.title = NAME + ' settings';
     gear.appendChild(logo());
-    const panel = el('div', 'position:fixed;' + side + ':12px;bottom:52px;z-index:10000;box-sizing:border-box;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:10px;' + GLASS + ';color:#e4e6eb;font:400 12px/1.6 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6);display:none');
-    const head = el('div', 'display:flex;align-items:center;gap:6px;padding:0 0 6px;margin-bottom:4px;border-bottom:1px solid #3e4042;font:400 14px/1.2 system-ui,sans-serif');
+    const panel = el('div', 'position:fixed;' + side + ':12px;bottom:52px;z-index:10000;box-sizing:border-box;max-width:calc(100vw - 24px);padding:8px 12px;border-radius:10px;' + GLASS + ';color:#e4e6eb;font:400 14px/1.65 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6);display:none');
+    const head = el('div', 'display:flex;align-items:center;gap:6px;padding:0 0 6px;margin-bottom:4px;border-bottom:1px solid #3e4042;font:400 16px/1.2 system-ui,sans-serif');
     const mark = el('span', 'flex:none;width:20px;height:20px'); mark.appendChild(logo());
     const about = el('a', 'color:inherit;text-decoration:none', NAME); // the name links to the page about it
     about.href = cfg.about; about.target = '_blank'; about.rel = 'noopener'; about.title = 'About ' + NAME;
     about.addEventListener('mouseenter', () => { about.style.textDecoration = 'underline'; });
     about.addEventListener('mouseleave', () => { about.style.textDecoration = 'none'; });
-    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer;user-select:none', verLabel());
+    const verEl = el('span', 'font-weight:400;font-size:13px;color:' + SOFT + ';margin-left:auto;padding-left:12px;cursor:pointer;user-select:none', verLabel());
     verEl.setAttribute('role', 'button'); verEl.title = 'Check for updates';
-    head.append(mark, about, el('span', 'color:#b0b3b8', '· ' + cfg.site), verEl);
+    head.append(mark, about, el('span', 'color:' + SOFT, '· ' + cfg.site), verEl);
     panel.appendChild(head);
     const boxes = {};
     const syncSubs = () => cfg.options.forEach(([k, , parent]) => { if (parent) { boxes[k].disabled = !opt[parent]; boxes[k].parentElement.style.opacity = opt[parent] ? '' : '.5'; } });
     cfg.options.forEach(([k, text, parent, tip]) => {
       const row = el('label', 'display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb' + (parent ? ';padding-left:20px' : '')); // the sites style labels their own way
       if (tip) row.title = tip;
-      const cb = el('input', 'width:13px;height:13px;margin:0;accent-color:#5d6064');
+      const cb = el('input', 'width:15px;height:15px;margin:0;accent-color:#7d8187');
       cb.type = 'checkbox'; cb.checked = !!opt[k];
       cb.addEventListener('change', () => { opt[k] = cb.checked; save(); syncSubs(); cfg.onSetting(k); });
       row.append(cb, document.createTextNode(text));
@@ -480,7 +482,7 @@
     // ---- Debug labels are for the author: the option stays hidden unless you press Ctrl+Alt+D (or tap the version number 5 times) ----
     const dev = () => String(store.get('fbc-dev', 0)) === '1';
     // early mode: one switch for all your browsers
-    const earlyRow = el('label', 'display:none;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb'), earlyBox = el('input', 'width:13px;height:13px;margin:0;accent-color:#5d6064'), earlyText = el('span', '', 'Early features, on all my browsers');
+    const earlyRow = el('label', 'display:none;align-items:center;gap:7px;cursor:pointer;font-weight:400;color:#e4e6eb'), earlyBox = el('input', 'width:15px;height:15px;margin:0;accent-color:#7d8187'), earlyText = el('span', '', 'Early features, on all my browsers');
     earlyBox.type = 'checkbox'; earlyRow.append(earlyBox, earlyText); panel.appendChild(earlyRow);
     earlyBox.addEventListener('change', async () => {
       const on = earlyBox.checked; earlyBox.disabled = true; earlyBusy = true; earlyText.textContent = 'Saving...';
