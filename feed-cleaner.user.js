@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      97
+// @version      98
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/canary/feed-cleaner.user.js
@@ -22,14 +22,16 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '97';
+  root.dataset.feedCleaner = '98';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 97, NAME = 'Feed Cleaner';
+  const VER = 98, NAME = 'Feed Cleaner';
   // early versions come from the canary branch: a copy installed from there keeps updating from there (its header says so)
   const fileFor = early => 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/' + (early ? 'canary' : 'main') + '/feed-cleaner.user.js';
   const EARLY = 'canary' === 'canary';
-  const wantEarly = () => store.get('fc-early', 0) === 1; // set for every browser on the account from the hidden developer rows
-  const setEarly = on => { if (on !== wantEarly()) { store.set('fc-early', on ? 1 : 0); return true; } return false; };
+  // a copy installed straight from the early link counts as on until you say otherwise
+  const earlyUnsaved = () => EARLY && store.get('fc-early', null) === null;
+  const wantEarly = () => earlyUnsaved() || store.get('fc-early', 0) === 1; // set for every browser on the account from the hidden developer rows
+  const setEarly = on => { const was = wantEarly(); store.set('fc-early', on ? 1 : 0); return on !== was; };
   const VLABEL = 'v' + VER + (EARLY ? ' early' : '');
   const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -342,7 +344,10 @@
       store.set(cfg.teleKey, Object.assign({}, s, { at: Date.now() }));
       const retry = () => {};
       acctId().then(acct => GM_xmlhttpRequest({ method: 'POST', url: API + 'hit', data: JSON.stringify(Object.assign(d, acct ? { acct } : {})), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
-        onload: r => { try { const a = JSON.parse(r.responseText); if (typeof a.early === 'boolean' && setEarly(a.early)) checkLatest(cfg.site); } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
+        onload: r => { try { const a = JSON.parse(r.responseText); if (typeof a.early === 'boolean') {
+          if (earlyUnsaved() && !a.early) askMine('early', { on: true }).then(x => { if (x && x.ok) setEarly(true); }); // tell the account; if this browser isn't allowed to yet, ask again next report
+          else if (setEarly(a.early)) checkLatest(cfg.site);
+        } } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
     };
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
@@ -418,7 +423,7 @@
     about.href = cfg.about; about.target = '_blank'; about.rel = 'noopener'; about.title = 'About ' + NAME;
     about.addEventListener('mouseenter', () => { about.style.textDecoration = 'underline'; });
     about.addEventListener('mouseleave', () => { about.style.textDecoration = 'none'; });
-    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer', VLABEL);
+    const verEl = el('span', 'font-weight:400;font-size:12px;color:#b0b3b8;margin-left:auto;padding-left:12px;cursor:pointer;user-select:none', VLABEL);
     verEl.setAttribute('role', 'button'); verEl.title = 'Check for updates';
     head.append(mark, about, el('span', 'color:#b0b3b8', '· ' + cfg.site), verEl);
     panel.appendChild(head);
@@ -449,18 +454,24 @@
     const syncDev = init => {
       earlyRow.style.display = dev() ? 'flex' : 'none'; earlyBox.checked = wantEarly();
       if (!boxes.debug) return;
-      boxes.debug.parentElement.style.display = dev() ? '' : 'none';
+      boxes.debug.parentElement.style.display = dev() ? 'flex' : 'none';
       if (!dev() && opt.debug) { opt.debug = false; boxes.debug.checked = false; save(); if (!init) cfg.onSetting('debug'); }
     };
     const toggleDev = () => { store.set('fbc-dev', dev() ? '0' : '1'); syncDev(); };
     addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && /^d$/i.test(e.key)) { e.preventDefault(); toggleDev(); } });
-    // the version: one tap checks GitHub for a newer one now; five quick taps open the developer rows
-    let taps = [], verBusy = false;
-    verEl.addEventListener('click', e => {
-      e.stopPropagation();
-      const t = Date.now(); taps = taps.filter(x => t - x < 2000).concat(t); if (taps.length >= 5) { taps = []; toggleDev(); }
+    // the version: one tap checks GitHub for a newer one; five quick taps show the developer rows (Ctrl+Alt+D hides them)
+    // The check waits for the tapping to stop, so nothing moves under your finger, and stray taps just after the rows appear are ignored.
+    let taps = [], verBusy = false, verWait = 0, calmUntil = 0;
+    panel.addEventListener('click', e => { if (Date.now() < calmUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
+    const checkVer = () => {
       if (verBusy) return; verBusy = true; verEl.textContent = 'Checking...';
       checkLatest(cfg.site, true, latest => { verEl.textContent = latest === null ? 'Check failed' : latest > VER ? 'v' + latest + ' is out' : 'Up to date'; setTimeout(() => { verEl.textContent = VLABEL; verBusy = false; }, 3000); });
+    };
+    verEl.addEventListener('click', e => {
+      e.stopPropagation(); clearTimeout(verWait);
+      const t = Date.now(); taps = taps.filter(x => t - x < 3000).concat(t);
+      if (taps.length < 5) { verWait = setTimeout(checkVer, 700); return; }
+      taps = []; if (!dev()) { calmUntil = t + 1000; toggleDev(); place(); }
     });
     syncDev(true);
     gear.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } panel.style.display = panel.style.display === 'none' ? 'block' : 'none'; if (panel.style.display === 'block') { toggleStats(false); earlyBox.checked = wantEarly(); } show(); place(); });
