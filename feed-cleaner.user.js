@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      100
+// @version      101
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '100';
+  root.dataset.feedCleaner = '101';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 100, NAME = 'Feed Cleaner';
+  const VER = 101, NAME = 'Feed Cleaner';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true.
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -98,7 +98,7 @@
     }, onerror: () => { if (done) done(null); } });
   };
 
-  // ---- "Share my results": a picture of this browser's own counts, drawn here and sent nowhere unless you share it ----
+  // ---- "Share my results": a picture of your counts, drawn here and sent nowhere unless you share it ----
   const PAGE = 'blog.throbs.net/feed-cleaner';
   // the day as the person's own calendar has it, n days ago
   const dayKey = (n = 0) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -109,26 +109,20 @@
   const addTo = (to, seen, hidden) => { to.seen += seen; Object.keys(hidden || {}).forEach(k => { const t = KIND[k] || k; to.hidden[t] = (to.hidden[t] || 0) + hidden[k]; }); return to; };
   // a full week has been kept by day once counting by day began 7 or more days ago; until then use everything since the count started
   const fullWeek = started => !!started && started <= dayKey(6);
-  const weekOf = life => { const o = { seen: 0, hidden: {} }; for (let n = 0; n < 7; n++) { const d = (life.days || {})[dayKey(n)]; if (d) addTo(o, d.seen, d.hidden); } return o; };
-  // this browser alone
-  const results = (site, life) => {
-    const wk = fullWeek(life.daysFrom), t = wk ? weekOf(life) : addTo({ seen: 0, hidden: {} }, life.seen, life.hidden);
-    return { seen: t.seen, hidden: t.hidden, sites: { [site]: 1 }, when: wk ? WEEK : since(life.since), browsers: 1 };
-  };
-  // every browser signed in to the same account: the blog's totals, plus what this browser hasn't reported yet
-  // srv: { started, since, browsers, here, joined, all: { fb: { seen, hidden }, li: ... }, week: same }; late: { seen, hidden } not reported yet
-  const FAMS = { fb: 'Facebook', li: 'LinkedIn' };
-  const combined = (srv, site, tool, life, late) => {
-    const wk = fullWeek(srv.started), t = { seen: 0, hidden: {} }, sites = {};
-    const add = (name, seen, hidden) => { addTo(t, seen, hidden); const n = Object.values(hidden || {}).reduce((a, b) => a + b, 0); if (n) sites[name] = (sites[name] || 0) + n; };
-    const from = wk ? srv.week : srv.all;
-    Object.keys(FAMS).forEach(f => { if (from && from[f]) add(FAMS[f], from[f].seen, from[f].hidden); });
-    const mine = srv.joined.includes(tool) ? late : wk ? weekOf(life) : life;
-    add(site, mine.seen, mine.hidden);
-    return { seen: t.seen, hidden: t.hidden, sites, when: wk ? WEEK : since(Math.min(srv.since * 1000, life.since)), browsers: srv.browsers + (srv.here ? 0 : 1) };
+  const cleanedOf = t => Object.values(t.hidden || {}).reduce((a, b) => a + b, 0);
+  // Everything about more than one browser (Total, Browsers, the share picture) comes from one list, a row per browser:
+  // { me, browser, system, first, last, tools: { 'fb-desktop': { seen, hidden, week: { seen, hidden } }, li: ... } }
+  const rowTotal = b => { const o = { seen: 0, cleaned: 0 }; Object.values(b.tools).forEach(t => { o.seen += t.seen; o.cleaned += cleanedOf(t); }); return o; };
+  const siteOf = tool => /^li/.test(tool) ? 'LinkedIn' : 'Facebook';
+  const sumUp = (list, week) => {
+    const o = { seen: 0, hidden: {}, sites: {} };
+    list.forEach(b => Object.keys(b.tools).forEach(k => { const t = week ? b.tools[k].week : b.tools[k], n = cleanedOf(t); addTo(o, t.seen, t.hidden); if (n) o.sites[siteOf(k)] = (o.sites[siteOf(k)] || 0) + n; }));
+    return o;
   };
   // wording for people who've never seen the menu
-  const CARD_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Strangers', ai: 'AI content', reels: 'Reels', reactions: 'Someone reacted', comments: 'Someone commented' };
+  const CARD_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Strangers', plain: 'Backgrounds', ai: 'AI content', reels: 'Reels', reactions: 'Someone reacted', comments: 'Someone commented' };
+  // the same kinds as the menu names them, in the order the Total tab lists them
+  const ROW_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Randos', ai: 'AI content', reels: 'Reels', reactions: 'Reactions', comments: 'Comments', plain: 'Backgrounds removed' };
   const drawCard = res => {
     const S = 1080, M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
     cv.width = cv.height = S;
@@ -146,7 +140,7 @@
     const rows = Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
     const total = rows.reduce((a, t) => a + res.hidden[t], 0);
     text(total.toLocaleString(), M - 8, 368, '800 200px', '#fff');
-    text((total === 1 ? 'post' : 'posts') + ' hidden from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 37 : 48) + 'px', '#e4e6eb');
+    text((total === 1 ? 'post' : 'posts') + ' cleaned from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 37 : 48) + 'px', '#e4e6eb');
     text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 530, '400 34px', '#b0b3b8');
     if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 580, '400 34px', '#b0b3b8');
     const top = names.length > 1 ? 660 : 625, step = Math.min(64, (940 - top) / Math.max(1, Math.min(7, rows.length) - 1));
@@ -245,6 +239,7 @@
       const days = life.days = life.days || {}, d = days[dayKey()] = days[dayKey()] || { seen: 0, hidden: zero() };
       d.seen = Math.max(0, d.seen + c.seen - sent.seen);
       cfg.types.forEach(([k]) => { d.hidden[k] = Math.max(0, (d.hidden[k] || 0) + c.hidden[k] - sent.hidden[k]); });
+      d.hidden.plain = Math.max(0, (d.hidden.plain || 0) + c.plain - sent.plain);
       const oldest = dayKey(6); Object.keys(days).forEach(k => { if (k < oldest) delete days[k]; });
       sent = c;
       store.set(cfg.lifeKey, life);
@@ -281,8 +276,6 @@
     let acctP = null; // asked for once per page
     const acctId = () => acctP = acctP || Promise.resolve().then(cfg.account).then(a => a ? scramble(cfg.tool.split('-')[0], a) : null).catch(() => null);
     const shareName = k => (cfg.teleNames || {})[k] || k;
-    // counted here but not reported yet
-    const unsent = s => { const h = {}; Object.keys(life.hidden).forEach(k => { h[shareName(k)] = Math.max(0, life.hidden[k] - ((s.hidden || {})[k] || 0)); }); return { seen: Math.max(0, life.seen - (s.seen || 0)), hidden: h }; };
     const askMine = async (path, more) => {
       const acct = await acctId(), inst = store.get('fc-install', null);
       return acct && askBlog(path, Object.assign({ tool: cfg.tool, acct, id: inst && inst.id || '', day: dayKey() }, more));
@@ -294,41 +287,47 @@
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function' || Date.now() - store.get('fc-early-at', 0) < gap) return;
       store.set('fc-early-at', Date.now()); askMine('mine').then(takeEarly);
     };
-    // ---- the Browsers tab: every browser on your account, newest first ----
-    let mineAt = 0, mineList = null, mineMsg = '';
+    // ---- all your browsers: the blog's list, with this browser's row brought up to the moment from its own counts ----
+    let mine = null, mineAt = 0, mineMsg = '';
     const loadMine = async () => {
       if (Date.now() - mineAt < 60000) return;
-      mineAt = Date.now(); mineMsg = 'Loading...'; mineList = null; show();
-      const srv = opt.share && typeof GM_xmlhttpRequest === 'function' ? await askMine('mine') : null;
-      if (srv && srv.ok) {
-        mineList = srv.list || []; mineMsg = '';
-        // not reported yet: list this browser from its own counts
-        if (!srv.here) mineList = [Object.assign(myName(), { me: true, first: life.since / 1000, last: Date.now() / 1000, seen: life.seen, cleaned: Object.values(life.hidden).reduce((a, b) => a + b, 0) })].concat(mineList);
+      mineAt = Date.now();
+      if (!opt.share || typeof GM_xmlhttpRequest !== 'function') { mine = null; mineMsg = 'This browser only: turn on telemetry in settings to add up all your browsers.'; mineAt = 0; }
+      else {
+        if (!mine) { mineMsg = 'Adding up your browsers...'; show(); }
+        const srv = await askMine('mine');
+        if (srv && srv.ok) { mine = srv.found && srv.list ? srv : null; mineMsg = ''; takeEarly(srv); }
+        else { mineAt = Date.now() - 50000; if (!mine) mineMsg = 'This browser only: couldn\'t reach the others.'; } // try again in 10 seconds
       }
-      else { mineAt = 0; mineMsg = opt.share ? 'Couldn\'t load your browsers.  Try again in a few minutes.' : 'Turn on telemetry in settings to see your browsers here.'; }
       show();
     };
+    const lifeKinds = h => { const o = {}; Object.keys(h).forEach(k => { o[shareName(k)] = h[k]; }); return o; };
+    const lifeRow = () => {
+      const w = { seen: 0, hidden: {} };
+      for (let n = 0; n < 7; n++) { const d = (life.days || {})[dayKey(n)]; if (d) { w.seen += d.seen; const h = lifeKinds(d.hidden); Object.keys(h).forEach(k => { w.hidden[k] = (w.hidden[k] || 0) + h[k]; }); } }
+      return { seen: life.seen, hidden: Object.assign(lifeKinds(life.hidden), { plain: life.plain }), week: w };
+    };
+    const allRows = () => {
+      const list = mine ? mine.list.slice() : [], i = list.findIndex(b => b.me), old = i < 0 ? { first: life.since / 1000, tools: {} } : list.splice(i, 1)[0];
+      return [Object.assign({}, old, myName(), { me: true, first: Math.min(old.first, life.since / 1000), last: Date.now() / 1000, tools: Object.assign({}, old.tools, { [cfg.tool]: lifeRow() }) })].concat(list);
+    };
+    const firstSeen = list => Math.min(...list.map(b => b.first)) * 1000;
     const drawMine = () => {
-      if (!mineList) return [el('div', 'max-width:280px;color:#b0b3b8', mineMsg)];
       const t = el('table', 'border-collapse:collapse;width:100%;' + NUM), day = s => new Date(s * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }).replace(/ /g, '\u00a0');
       const cell = (tag, main, sub, right) => { const c = el(tag, 'padding:3px 0 3px ' + (right ? 12 : 0) + 'px;vertical-align:top;font-weight:400;text-align:' + (right ? 'right' : 'left') + ';color:' + (tag === 'th' ? '#9a9da2' : '#e4e6eb'), main); if (sub) c.appendChild(el('div', 'color:#9a9da2;font-size:11px', sub)); return c; };
       const hr = el('tr'); ['Browser', 'First seen', 'Last seen', 'Cleaned'].forEach((h, i) => hr.appendChild(cell('th', h, '', i > 0))); t.appendChild(hr);
-      mineList.forEach(b => {
+      allRows().forEach(b => {
+        const n = rowTotal(b);
         const tr = el('tr', 'border-top:1px solid #3e4042'), name = cell('td', b.browser || 'Browser', b.system + (b.me ? ' · this one' : ''));
-        tr.append(name, cell('td', day(b.first), '', true), cell('td', day(b.last), '', true), cell('td', b.cleaned.toLocaleString(), (b.seen ? Math.round(100 * b.cleaned / b.seen) : 0) + '%', true)); t.appendChild(tr);
+        tr.append(name, cell('td', day(b.first), '', true), cell('td', day(b.last), '', true), cell('td', n.cleaned.toLocaleString(), (n.seen ? Math.round(100 * n.cleaned / n.seen) : 0) + '%', true)); t.appendChild(tr);
       });
-      const wrap = el('div', 'max-height:min(320px,60vh);overflow-y:auto'); wrap.appendChild(t); return [wrap];
+      const wrap = el('div', 'max-height:min(320px,60vh);overflow-y:auto'); wrap.appendChild(t); return mineMsg ? [wrap, el('div', 'max-width:280px;margin-top:4px;color:#9a9da2;font-size:11px', mineMsg)] : [wrap];
     };
-    // what the share picture shows: all your browsers if sharing is on and the blog answers, else this one, and it says which
+    // what the share picture shows: the last 7 days once there's a full week, else everything
     const cardData = async () => {
-      life = readLife();
-      const alone = note => ({ res: results(cfg.site, life), note });
-      if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return alone('This browser only: turn on telemetry in settings to add up all your browsers.');
-      const srv = await askMine('mine');
-      if (!srv || !srv.ok) return alone('This browser only: couldn\'t reach the combined counts.');
-      if (!srv.found) return alone('This browser only so far.  Others join as you use them.');
-      const res = combined(srv, cfg.site, cfg.tool, life, unsent(store.get(cfg.teleKey, null) || {}));
-      return { res, note: res.browsers > 1 ? '' : 'This browser only so far.  Others join as you use them.' };
+      await loadMine();
+      const wk = fullWeek(mine ? mine.started : life.daysFrom), list = allRows(), t = sumUp(list, wk);
+      return { res: Object.assign(t, { when: wk ? WEEK : since(firstSeen(list)), browsers: list.length }), note: mineMsg };
     };
     const shareCounts = () => {
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return;
@@ -339,10 +338,12 @@
       const inst = store.get('fc-install', null);
       if (inst && inst.id) s.id = inst.id;
       else { if (!s.id) s.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('fc-install', { id: s.id }); }
-      const d = Object.assign({ tool: cfg.tool, v: VER, id: s.id, plain: Math.max(0, life.plain - s.plain), env: envInfo(), name: myName(), day: dayKey() }, unsent(s));
-      // what this browser reported before; the blog adds it to your combined total once, the first time it hears from this browser
-      d.base = { since: Math.floor(life.since / 1000), seen: s.seen, hidden: {} };
-      Object.keys(s.hidden).forEach(k => { d.base.hidden[shareName(k)] = s.hidden[k]; });
+      const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {}, env: envInfo(), name: myName(), day: dayKey() };
+      Object.keys(life.hidden).forEach(k => { d.hidden[shareName(k)] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
+      // this browser's whole running totals, for adding up your browsers: they replace the ones it sent before
+      const row = lifeRow(), days = {};
+      Object.keys(life.days || {}).forEach(k => { days[k] = { seen: life.days[k].seen, hidden: lifeKinds(life.days[k].hidden) }; });
+      d.life = { since: Math.floor(life.since / 1000), seen: row.seen, hidden: row.hidden, days };
       if (!d.seen) return;
       // an Undo can lower the totals; remember the higher figure so a post is never reported twice
       const snap = { seen: Math.max(s.seen, life.seen), plain: Math.max(s.plain, life.plain), hidden: {} };
@@ -362,9 +363,9 @@
     const T0 = Date.now(); // when this page's count started
     const drawStats = c => {
       if (statTab === 2 && !early()) statTab = 0;
-      const src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
+      const every = statTab === 1 && early() ? allRows() : null, sum = every && sumUp(every), src = statTab === 1 ? life : c, vals = cfg.types.map(([k]) => src.hidden[k]);
       const note = statTab === 1 && cfg.note ? cfg.note() : '';
-      const sig = (statTab === 2 ? [2, mineMsg, JSON.stringify(mineList)] : [statTab, src.seen, src.plain, life.since, note]).concat(early(), statTab === 2 ? [] : vals).join('|');
+      const sig = (statTab === 2 ? [2, mineMsg, mineAt, life.seen, life.plain, JSON.stringify(life.hidden)] : [statTab, src.seen, src.plain, life.since, note, every && JSON.stringify(sum) + mineMsg]).concat(early(), statTab === 2 ? [] : vals).join('|');
       if (stats.dataset.v === sig) return;
       stats.dataset.v = sig;
       const tabs = el('div', 'display:flex;gap:14px;margin:-2px 0 4px;line-height:1.8');
@@ -375,14 +376,15 @@
       if (statTab === 2) { stats.replaceChildren(tabs, ...drawMine()); return; }
       const grid = el('div', 'display:grid;grid-template-columns:1fr auto;gap:1px 14px;' + NUM);
       // same rows and wording as the totals on the Feed Cleaner page; a removed background is one more kind of cleaning
-      const rows = cfg.types.map(([, label], i) => [label, vals[i]]);
-      if ('plain' in cfg.counts()) rows.push(['Backgrounds removed', src.plain || 0]);
+      const rows = every ? Object.keys(ROW_LABEL).filter(k => sum.hidden[k] > 0).map(k => [ROW_LABEL[k], sum.hidden[k]]) : cfg.types.map(([, label], i) => [label, vals[i]]);
+      if (!every && 'plain' in cfg.counts()) rows.push([ROW_LABEL.plain, src.plain || 0]);
       rows.forEach(([label, n]) => grid.append(el('span', '', label), el('span', 'text-align:right', n.toLocaleString())));
       const tot = el('div', 'display:flex;justify-content:space-between;gap:14px;border-top:1px solid #3e4042;margin-top:4px;padding-top:4px;font-weight:700;font-size:15px;' + NUM);
       tot.append(el('span', '', 'Total cleaned'), el('span', '', rows.reduce((a, r) => a + r[1], 0).toLocaleString()));
       stats.replaceChildren(tabs, grid, tot);
       // both tabs end the same way: when their count started (this page load, or the first count in this browser), as a full date and time
-      const from = new Date(statTab ? life.since : T0);
+      const from = new Date(every ? firstSeen(every) : statTab ? life.since : T0);
+      if (every) stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', mineMsg || (every.length > 1 ? 'Your ' + every.length + ' browsers' + (Object.keys(sum.sites).length > 1 ? ', Facebook and LinkedIn' : '') : 'This browser only so far')));
       stats.appendChild(el('div', 'color:#9a9da2;font-size:11px;margin-top:2px', 'Since ' + from.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).replace(/ /g, '\u00a0') + ' ' + from.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00a0')));
       if (note) note.split('\n').forEach(line => stats.appendChild(el('div', 'color:#9a9da2;font-size:11px', line))); // one fact per line
       if (early() && cfg.types.some(([k]) => life.hidden[k] > 0)) {
@@ -404,10 +406,11 @@
       stats.style.top = (b.top - stats.offsetHeight - 8 >= 4 ? b.top - stats.offsetHeight - 8 : b.bottom + 8) + 'px';
     };
     stats.addEventListener('click', e => {
-      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData()); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab === 2) loadMine(); });
+      if (e.target.closest('[data-share]')) { e.stopPropagation(); toggleStats(false); openCard(cardData()); return; } const t = e.target.closest('[data-tab]'); if (!t) return; e.stopPropagation(); statTab = +t.dataset.tab; show(); if (statTab && early()) loadMine(); });
     const toggleStats = open => {
       if (!stats.isConnected) document.body.appendChild(stats);
       stats.style.display = (open === undefined ? stats.style.display !== 'block' : open) ? 'block' : 'none';
+      if (stats.style.display === 'block' && statTab && early()) loadMine();
       show();
     };
     box.addEventListener('click', e => { e.stopPropagation(); if (moved) { moved = false; return; } if (panel.style.display === 'block') { panel.style.display = 'none'; place(); } toggleStats(); });
