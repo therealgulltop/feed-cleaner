@@ -1,9 +1,11 @@
-# Feed Cleaner
+# Resocializer
 
-One userscript that hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a computer or a phone.
+Puts the social back in social media.  One userscript that hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a computer or a phone.
 
-- **Install:** https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js (needs Tampermonkey)
-- **About, setup steps and totals:** https://blog.throbs.net/feed-cleaner/
+- **Install:** https://raw.githubusercontent.com/therealgulltop/resocializer/main/resocializer.user.js (needs Tampermonkey)
+- **About, setup steps and totals:** https://resocializer.app/
+
+It used to be called Feed Cleaner.  If you installed it under that name, it keeps updating.  There's nothing to reinstall.
 
 ## What it hides
 
@@ -15,10 +17,16 @@ Each hidden post shrinks to one line with Undo.  The percentage in the corner op
 
 ## What it sends
 
-Once a day it shares anonymous counts of how many posts it hid, by type, with a random install number.  That can be turned off in the menu.  It also checks this repo for a newer version.  Nothing about you or your feed leaves your browser.
+While you browse, it shares counts of how many posts it hid, by type, with basic browser details (browser, system, screen size) and a random install number.  To add up your own browsers, it also sends a scrambled ID made from your Facebook or LinkedIn account number, never the number itself.  You can turn all of that off in the menu.  It also checks this repo for a newer version.  It never sends your name, your posts or what's in your feed.
 
 ## For maintainers
 
-`feed-cleaner.user.js` is the source.  It's one file in sections marked `// =================`: the shared core (menu, counter, tally, update check, counts), Facebook's follow list and AI label, the Facebook phone layout, the Facebook computer layout, LinkedIn, and the site picker at the end.  Bump the version in three places: `@version`, `root.dataset.feedCleaner` and `const VER`.  All shared UI is built with createElement because LinkedIn blocks innerHTML.
+`src/` holds the source.  `python3 build.py <version>` writes both files and the website's Worker (`site/worker.bundle.js`):
+
+- `resocializer.user.js` is what new people install.
+- `feed-cleaner.user.js` is the same program with the old name in its header.  Tampermonkey tells scripts apart by name, so people who installed Feed Cleaner update from this one.  Don't delete it, and don't create a new repo called `feed-cleaner`: their updates arrive through GitHub's redirect from the old repo name.
+- `site/` and `server/` are resocializer.app: the page, the installs page and the counts API, run by one Cloudflare Worker with a D1 database (`server/schema.sql`).
+
+All shared UI is built with createElement because LinkedIn blocks innerHTML.
 
 Not affiliated with Facebook, Meta or LinkedIn.

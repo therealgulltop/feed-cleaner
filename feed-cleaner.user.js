@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      108
+// @version      109
 // @namespace    https://github.com/therealgulltop/feed-cleaner
-// @description  Hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
+// @description  Puts the social back in social media: hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
 // @downloadURL  https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
 // @match        https://www.facebook.com/*
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '108';
+  root.dataset.feedCleaner = '109';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 108, NAME = 'Feed Cleaner';
+  const VER = 109, NAME = 'Resocializer';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true (none right now).
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -100,7 +100,7 @@
   };
 
   // ---- "Share my results": a picture of your counts, drawn here and sent nowhere unless you share it ----
-  const PAGE = 'blog.throbs.net/feed-cleaner';
+  const PAGE = 'resocializer.app', HOME = 'https://' + PAGE + '/';
   // the day as the person's own calendar has it, n days ago
   const dayKey = (n = 0) => { const d = new Date(); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const since = t => 'since ' + new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -155,7 +155,7 @@
       g.fillStyle = RED; g.fillRect(bx, y - 24, Math.max(6, bw * res.hidden[t] / res.hidden[rows[0]]), 24);
       text(res.hidden[t].toLocaleString(), S - M, y, '600 36px', '#e4e6eb', 'right');
     });
-    text('Clean yours, free:  ' + PAGE, M, H - 70, '600 38px', '#fff');
+    text('Resocialize yours, free:  ' + PAGE, M, H - 70, '600 38px', '#fff');
     return cv;
   };
   // ---- filling in a new post for you (computer layouts).  It stops there: posting is always your own click ----
@@ -163,7 +163,7 @@
   const paste = (box, data) => { box.focus(); const d = new DataTransfer(); if (typeof data === 'string') d.setData('text/plain', data); else d.items.add(data); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); };
   // the new post's empty text box; one you've already started is left alone
   const emptyBox = async find => { const box = await waitFor(find); await new Promise(r => setTimeout(r, 400)); if (box.innerText.trim()) throw new Error('started'); return box; };
-  const postText = res => 'Feed Cleaner cleaned ' + cleanedOf(res).toLocaleString() + ' posts out of my ' + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: https://' + PAGE + '/';
+  const postText = res => NAME + ' cleaned ' + cleanedOf(res).toLocaleString() + ' posts out of my ' + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: ' + HOME;
 
   // draft: ({ file, text }) => {} fills in a new post on this site, or undefined where that isn't possible
   // pending: a promise of { res, note }; the box opens at once and the picture follows
@@ -192,7 +192,7 @@
     const save = () => { const a = el('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note.textContent = 'Saved to your downloads.  Add it to a post as a photo.'; };
     cv.toBlob(blob => {
       if (!blob) { note.textContent = 'This browser couldn\'t make the picture.'; return; }
-      file = new File([blob], 'feed-cleaner-results.png', { type: 'image/png' });
+      file = new File([blob], 'resocializer-results.png', { type: 'image/png' });
       const failed = what => e => { if (e && e.name === 'AbortError') return; note.textContent = what + ' didn\'t work here.  Use Save instead.'; };
       let canShare = false; try { canShare = TOUCH && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) {}
       if (draft) button('Start my post', true, () => {
@@ -212,10 +212,10 @@
   };
 
   // ---- one scrambled ID for the account you're signed in to, the same in all your browsers, so their counts can be added up ----
-  // the account number itself is never sent; the blog scrambles this again with its own secret before saving it
+  // the account number itself is never sent; the site scrambles this again with its own secret before saving it
   const scramble = async (fam, acct) => {
     const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(String(acct)), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('feed-cleaner|' + fam), iterations: 300000 }, key, 256);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('feed-cleaner|' /* the old name stays: changing it would split people's saved counts */ + fam), iterations: 300000 }, key, 256);
     return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
   };
   const API = 'https://blog.throbs.net/wp-json/cleaner/v1/';
@@ -406,7 +406,7 @@
       });
       if (statTab === 2) { stats.replaceChildren(tabs, ...drawMine()); return; }
       const grid = el('div', 'display:grid;grid-template-columns:1fr auto;gap:1px 14px;' + NUM);
-      // same rows and wording as the totals on the Feed Cleaner page; a removed background is one more kind of cleaning
+      // same rows and wording as the totals on the Resocializer page; a removed background is one more kind of cleaning
       const rows = every ? Object.keys(ROW_LABEL).filter(k => sum.hidden[k] > 0).map(k => [ROW_LABEL[k], sum.hidden[k]]) : cfg.types.map(([, label], i) => [label, vals[i]]);
       if (!every && 'plain' in cfg.counts()) rows.push([ROW_LABEL.plain, src.plain || 0]);
       rows.forEach(([label, n]) => grid.append(el('span', '', label), el('span', 'text-align:right', n.toLocaleString())));
@@ -877,7 +877,7 @@
     tick();
   };
   ui = startUI({
-    site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'right',
+    site: 'Facebook', about: HOME, opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'right',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts, plain: plained, hidden: { ads, suggestions: sugg, strangers, ai, reels } }),
     note: knownText, posKey: 'fbc-pos-mobile', lifeKey: 'fbc-life-mobile', teleKey: 'fbc-tele-mobile', tool: 'fb-mobile', account: async () => (document.cookie.match(/c_user=(\d+)/) || [])[1] || null, onSetting: k => applySettings(k),
@@ -1434,7 +1434,7 @@
       paste(box, file); await waitFor(() => box.closest('[role="dialog"]').querySelector('img[src^="blob:"]'));
       paste(await waitFor(find), text); await waitFor(() => find().innerText.trim());
     },
-    site: 'Facebook', about: 'https://blog.throbs.net/feed-cleaner/', opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
+    site: 'Facebook', about: HOME, opt, optKey: 'fbmc-settings', options: OPTIONS, side: 'left',
     types: [['ads', 'Ads'], ['suggestions', 'Suggestions'], ['strangers', 'Randos'], ['ai', 'AI content'], ['reels', 'Reels']],
     counts: () => ({ seen: posts.size + blocks + reels, plain: plained, hidden: { ads: ads.size, suggestions: sugg.size + blocks, strangers: strangers.size, ai: ai.size, reels } }),
     note: K.knownText, posKey: 'fbc-pos-desktop', lifeKey: 'fbc-life-desktop', teleKey: 'fbc-tele-desktop', tool: 'fb-desktop', account: async () => (document.cookie.match(/c_user=(\d+)/) || [])[1] || null, onSetting: k => applySettings(k),
@@ -1757,7 +1757,7 @@
       (await waitFor(() => inDialog(/^Next$/))).click(); // from LinkedIn's picture editor back to the post
       await waitFor(() => !inDialog(/^Next$/));
     },
-    site: 'LinkedIn', about: 'https://blog.throbs.net/feed-cleaner/#linkedin', opt, optKey: 'lic-settings', side,
+    site: 'LinkedIn', about: HOME + '#linkedin', opt, optKey: 'lic-settings', side,
     options: OPTIONS.filter(o => o[0] !== 'debug' && (!o[3] || !phone)).map(o => [o[0], o[1], o[2], o[4]]).concat([['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']]),
     types: [['reactions', 'Reactions'], ['comments', 'Comments'], ['others', 'Randos']], teleNames: { others: 'randos' },
     counts: () => ({ seen: Object.keys(seen).length, hidden: { reactions: count.reactions, comments: count.comments, others: count.others } }),
