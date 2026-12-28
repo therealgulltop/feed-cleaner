@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      109
+// @version      110
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Puts the social back in social media: hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -22,16 +22,16 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '109';
+  root.dataset.feedCleaner = '110';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 109, NAME = 'Resocializer';
+  const VER = 110, NAME = 'Resocializer';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true (none right now).
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
   const early = () => store.get('fc-early', 0) === 1;
   const setEarly = on => store.set('fc-early', on ? 1 : 0);
   const verLabel = () => 'v' + VER + (early() ? ' early' : '');
-  const DAY = 864e5, REPORT = 3e5, RED = '#e0245e';
+  const DAY = 864e5, REPORT = 3e5, LEAVE = 6e4, RED = '#e0245e';
   const TOUCH = matchMedia('(pointer:coarse)').matches;
   // Saved in the page's own storage, with a copy in the userscript manager's storage: a site can wipe its page storage
   // (Facebook did, taking the totals with it), so a missing key is restored from the copy.
@@ -366,11 +366,12 @@
       const wk = fullWeek(mine ? mine.started : life.daysFrom), list = allRows(), t = sumUp(list, wk);
       return { res: Object.assign(t, { when: wk ? WEEK : since(firstSeen(list)), browsers: list.length }), note: mineMsg };
     };
-    const shareCounts = () => {
+    // every 5 minutes while you browse, and when you leave the page, so the last few posts don't sit here until next time
+    const shareCounts = (every = REPORT) => {
       if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return;
       let s = store.get(cfg.teleKey, null);
       s = Object.assign({ at: 0, id: '', seen: 0, plain: 0 }, s, { hidden: Object.assign({}, s && s.hidden) });
-      if (Date.now() - s.at < REPORT) return;
+      if (Date.now() - s.at < every) return;
       s.id = instId();
       const d = { tool: cfg.tool, v: VER, id: s.id, seen: Math.max(0, life.seen - s.seen), plain: Math.max(0, life.plain - s.plain), hidden: {}, env: envInfo(), name: myName(), day: dayKey() };
       Object.keys(life.hidden).forEach(k => { d.hidden[shareName(k)] = Math.max(0, life.hidden[k] - (s.hidden[k] || 0)); });
@@ -386,6 +387,14 @@
       acctId().then(acct => GM_xmlhttpRequest({ method: 'POST', url: API + 'hit', data: JSON.stringify(Object.assign(d, acct ? { acct } : {})), headers: { 'Content-Type': 'application/json' }, timeout: 20000, anonymous: true,
         onload: r => { try { const a = JSON.parse(r.responseText); takeEarly(a); } catch (e) {} if (r.status >= 200 && r.status < 300 && !/"skipped":true/.test(r.responseText || '')) store.set(cfg.teleKey, Object.assign({ id: s.id, at: Date.now() }, snap)); else retry(); }, onerror: retry, ontimeout: retry }));
     };
+
+    let leaving = 0;
+    document.addEventListener('visibilitychange', () => {
+      clearTimeout(leaving);
+      if (!document.hidden) return;
+      const last = (store.get(cfg.teleKey, null) || {}).at || 0; // the site takes one report a minute
+      leaving = setTimeout(() => shareCounts(LEAVE), Math.max(0, last + LEAVE - Date.now()));
+    });
 
     // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
     const box = el('div', 'position:fixed;' + side + ':56px;bottom:8px;min-height:36px;box-sizing:border-box;display:flex;align-items:center;z-index:9999;padding:4px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:13px/1.4 system-ui,sans-serif;cursor:grab;user-select:none');
