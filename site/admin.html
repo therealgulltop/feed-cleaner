@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Installs · Resocializer</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{--fg:#26282b;--muted:#5d6166;--line:#dadde1;--page:#f6f5f3;--box:#fff;--hover:#e6f1fd;--link:#1a5fb4;--amber:#fff3cd;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--fg:#e4e6eb;--muted:#a9adb3;--line:#3e4042;--page:#18191a;--box:#242526;--hover:#22354a;--link:#7ab4f5;--amber:#4a3c12}}
+body{margin:0;padding:16px 20px;background:var(--page);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+h1{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:24px}h1 img{width:24px;height:24px}
+a{color:var(--link)}
+.sample{padding:8px 12px;border-radius:6px;background:var(--amber);font-weight:600}
+#tallies{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+#tallies section{padding:8px 6px;border:1px solid var(--line);border-radius:8px;background:var(--box)}
+#tallies h2{margin:0 6px 4px;font-size:13px}
+#tallies button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:16px;width:100%;padding:1px 6px;border-radius:4px;cursor:pointer;font-variant-numeric:tabular-nums}
+#tallies button:hover,tbody tr:hover,tbody tr:hover+.more,tbody tr:has(+.more:hover){background:var(--hover)}
+#tallies button[aria-pressed=true]{box-shadow:inset 3px 0 #e0245e;font-weight:600}
+button:focus-visible,th:focus-visible{outline:2px solid var(--link)}
+#bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}#bar output{margin-left:auto}
+#bar button,#bar select,#bar input{font:inherit;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--fg)}
+#bar button{cursor:pointer}#bar button:hover:enabled{border-color:var(--link);color:var(--link)}
+table{width:100%;border-collapse:collapse;background:var(--box)}
+th{position:sticky;top:0;padding:6px 8px;text-align:left;background:var(--box);border-bottom:2px solid var(--line);cursor:pointer}th:hover{color:var(--link)}
+td{padding:6px 8px 0;vertical-align:top;border-top:1px solid var(--line)}
+.more td{padding:0 8px 6px;border:0;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:700px){body{padding:12px}.wide{display:none}th{padding:6px 4px}td{padding:6px 4px 0;font-size:13px}}
+</style>
+</head>
+<body>
+<h1><img src="/favicon.svg" alt="">Installs</h1>
+<div>One row per browser, showing its latest report.  Times are in your local time.  <a href="/">Resocializer page</a></div>
+<p id="note" role="status">Loading</p>
+<div id="tallies"></div><div id="bar"></div><table id="list"></table>
+<script>
+const $ = id => document.getElementById(id), el = (t, cls, text) => { const e = document.createElement(t); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const browserOf = r => {
+  const ua = r.ua || '', brands = r.brands || '';
+  if (/^Via /.test(r.mgr || '')) return ['Via', ''];
+  let b = ['Unknown', ''];
+  for (const x of brands.split(', ')) { const i = x.lastIndexOf(' '), n = x.slice(0, i); if (!n || n === 'Chromium' || /^Not/i.test(n)) continue; b = [n === 'Microsoft Edge' ? 'Edge' : n === 'Google Chrome' ? 'Chrome' : n + (/Chromium/.test(brands) ? ' (Chromium)' : ''), x.slice(i + 1)]; break; }
+  if (b[0] === 'Unknown') for (const [n, re] of [['Edge', /Edg[A-Za-z]*\/([\d.]+)/], ['Opera', /OPR\/([\d.]+)/], ['Firefox', /Firefox\/([\d.]+)/], ['Chrome', /Chrome\/([\d.]+)/], ['Safari', /Version\/([\d.]+).*Safari/]]) { const m = re.exec(ua); if (m) { b = [n, m[1]]; break; } }
+  // Quetta calls itself Google Chrome everywhere, but Chrome on Android can't run userscripts
+  return b[0] === 'Chrome' && /Android/.test(ua) ? ['Quetta (likely)', b[1]] : b;
+};
+const systemOf = r => {
+  const ua = r.ua || ''; let m;
+  if (/Windows NT/.test(ua)) return ['Windows', r.os === 'Windows' && r.osv ? (parseInt(r.osv, 10) >= 13 ? '11' : '10') : '10 or 11'];
+  if ((m = /Android ([\d.]+)/.exec(ua))) return ['Android', r.osv || m[1]];
+  if ((m = /(?:iPhone|CPU) OS ([\d_]+)/.exec(ua))) return ['iOS', m[1].replace(/_/g, '.')];
+  if ((m = /Mac OS X ([\d_.]+)/.exec(ua))) return ['macOS', r.osv || m[1].replace(/_/g, '.')];
+  return [/CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'Unknown', ''];
+};
+const US = { 'America/New_York': 'Eastern', 'America/Detroit': 'Eastern', 'America/Indiana': 'Eastern', 'America/Kentucky': 'Eastern', 'America/Chicago': 'Central', 'America/Menominee': 'Central', 'America/North_Dakota': 'Central', 'America/Denver': 'Mountain', 'America/Boise': 'Mountain', 'America/Phoenix': 'Mountain', 'America/Los_Angeles': 'Pacific', 'America/Anchorage': 'Alaska', 'Pacific/Honolulu': 'Hawaii' };
+const AREA = { America: 'Americas', Europe: 'Europe', Asia: 'Asia', Africa: 'Africa', Australia: 'Australia', Pacific: 'Pacific', Atlantic: 'Atlantic', Indian: 'Indian Ocean', Antarctica: 'Antarctica' };
+const regionOf = tz => { const z = Object.keys(US).find(k => tz.startsWith(k)); if (z) return 'US, ' + US[z]; const p = tz.split('/'); return AREA[p[0]] ? (p.length > 1 ? AREA[p[0]] + ' (' + p.at(-1).replace(/_/g, ' ') + ')' : AREA[p[0]]) : 'Unknown'; };
+const SITE = { 'fb-desktop': 'Facebook (computer)', 'fb-mobile': 'Facebook (phone)', li: 'LinkedIn' };
+const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
+const COLS = [['last', 'Last seen'], ['first', 'First seen', 'wide'], ['system', 'System'], ['browser', 'Browser'], ['sites', 'Sites'], ['region', 'Region (inferred)', 'wide'], ['version', 'Version', 'num'], ['reports', 'Reports', 'num wide']];
+const TALLY = [['systemBig', 'System'], ['browserBig', 'Browser'], ['version', 'Script version'], ['sites', 'Sites'], ['region', 'Region'], ['screen', 'Screen']];
+let all = [], q = '', sort = 'last', dir = -1, size = 25, page = 0; const only = {};
+const row = r => {
+  const b = browserOf(r), s = systemOf(r), major = x => (x[0] + ' ' + String(x[1]).split('.')[0]).trim();
+  return { id: r.id, last: r.last, first: r.first, system: s.join(' ').trim(), systemBig: major(s), browser: b.join(' ').trim(), browserBig: major(b), sites: r.tools.map(t => SITE[t] || t).sort().join(', '), region: regionOf(r.tz || ''), tz: r.tz || '', version: r.v, reports: r.n,
+    screen: r.sw ? r.sw + ' x ' + r.sh : '', window: r.vw ? r.vw + ' x ' + r.vh : '', manager: r.mgr || '', language: r.lang || '', theme: r.dark ? 'Dark' : 'Light', touch: r.touch ? 'Yes' : 'No', depth: r.depth || '', ratio: r.dpr || '', model: r.model || '', cores: r.cores || '', memory: r.mem || '', settings: r.opts || '', agent: r.ua || '' };
+};
+const details = r => ['Install ' + r.id, r.manager, r.screen && 'Screen ' + r.screen, r.window && 'Window ' + r.window, r.tz, r.language, r.theme + ' theme', r.touch === 'Yes' && 'Touch', r.depth && r.depth + '-bit color', r.ratio && 'Pixel ratio ' + r.ratio, r.model && 'Model: ' + r.model, r.cores && r.cores + ' cores', r.memory && r.memory + ' GB memory', r.settings && 'Settings on: ' + r.settings.split(',').join(', '), r.agent].filter(Boolean).join('  ·  ');
+const shown = () => all.filter(r => Object.entries(only).every(([k, v]) => String(r[k] || 'Unknown') === v) && (!q || Object.values(r).some(v => String(v).toLowerCase().includes(q.toLowerCase()))))
+  .sort((a, b) => { const x = a[sort], y = b[sort]; if (x === '') return 1; if (y === '') return -1; return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
+const csv = rows => {
+  const cell = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; // a cell starting with these would run as a formula in Excel
+  const keys = Object.keys(all[0]).filter(k => !/Big$/.test(k)), a = el('a');
+  a.href = URL.createObjectURL(new Blob([[keys.join(',')].concat(rows.map(r => keys.map(k => cell(k === 'last' || k === 'first' ? when(r[k]) : r[k])).join(','))).join('\n')], { type: 'text/csv' }));
+  a.download = 'resocializer-installs.csv'; a.click();
+};
+const draw = () => {
+  const rows = shown(), per = size || rows.length || 1, pages = Math.max(1, Math.ceil(rows.length / per)); page = Math.min(page, pages - 1);
+  $('tallies').replaceChildren(...TALLY.map(([k, name]) => {
+    const box = el('section'), n = {}; all.forEach(r => { const v = String(r[k] || 'Unknown'); n[v] = (n[v] || 0) + 1; });
+    box.append(el('h2', '', name), ...Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([v, c]) => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', only[k] === v); b.title = only[k] === v ? 'Clear this filter' : 'Show only these'; b.append(el('span', '', v), el('span', '', c)); b.onclick = () => { if (only[k] === v) delete only[k]; else only[k] = v; page = 0; draw(); }; return b; }));
+    return box;
+  }));
+  $('count').textContent = rows.length + ' of ' + all.length + ' installs' + (pages > 1 ? ' · page ' + (page + 1) + ' of ' + pages : '');
+  $('prev').hidden = $('next').hidden = pages < 2; $('prev').disabled = !page; $('next').disabled = page >= pages - 1;
+  $('clears').replaceChildren(...Object.entries(only).map(([k, v]) => { const b = el('button', '', v + ' ✕'); b.type = 'button'; b.title = 'Clear this filter'; b.onclick = () => { delete only[k]; draw(); }; return b; }));
+  const head = el('tr'); COLS.forEach(([k, name, cls]) => { const h = el('th', cls, name + (sort === k ? (dir > 0 ? ' ▲' : ' ▼') : '')); h.tabIndex = 0; h.onclick = () => { if (sort === k) dir = -dir; else { sort = k; dir = 1; } draw(); }; h.onkeydown = e => { if (e.key === 'Enter') h.click(); }; head.append(h); });
+  const th = el('thead'), tb = el('tbody'); th.append(head);
+  rows.slice(page * per, page * per + per).forEach(r => {
+    const tr = el('tr'), more = el('tr', 'more'), td = el('td', '', details(r)); td.colSpan = COLS.length; more.append(td);
+    tr.append(...COLS.map(([k, , cls]) => { const c = el('td', cls); if (k === 'last' || k === 'first') { const [d, t] = when(r[k]).split(' '); c.textContent = d.replace(/-/g, '\u2011') + ' ' + t; } else c.textContent = r[k]; return c; })); tb.append(tr, more);
+  });
+  if (!rows.length) { const tr = el('tr'), td = el('td', '', all.length ? 'No installs match.' : 'No installs have reported yet.'); td.colSpan = COLS.length; tr.append(td); tb.append(tr); }
+  $('list').replaceChildren(th, tb);
+};
+const bar = () => {
+  const find = el('input'); find.type = 'search'; find.placeholder = 'Search installs'; find.setAttribute('aria-label', 'Search installs'); find.oninput = () => { q = find.value; page = 0; draw(); };
+  const per = el('select'); per.setAttribute('aria-label', 'Rows per page'); [25, 50, 100, 0].forEach(n => { const o = el('option', '', n || 'All'); o.value = n; per.append(o); }); per.onchange = () => { size = +per.value; page = 0; draw(); };
+  const btn = (name, id, fn) => { const b = el('button', '', name); b.type = 'button'; b.id = id; b.onclick = fn; return b; };
+  const clears = el('span'); clears.id = 'clears'; const count = el('output'); count.id = 'count';
+  $('bar').append(find, per, btn('Export CSV', 'csv', () => csv(shown())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
+};
+fetch('/admin/installs.json').then(r => { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); }).then(d => {
+  all = d.installs.map(row); $('note').hidden = !d.sample; if (d.sample) { $('note').className = 'sample'; $('note').textContent = 'Sample data.  Made-up installs, so you can try the page before the real ones move over.'; } bar(); draw();
+}).catch(e => { $('note').textContent = "Couldn't load the installs.  " + e.message; });
+</script>
+</body>
+</html>
