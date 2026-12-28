@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Resocializer
-// @version      111
+// @version      112
 // @namespace    https://github.com/therealgulltop/resocializer
 // @description  Puts the social back in social media: hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/resocializer/main/resocializer.user.js
@@ -22,9 +22,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '111';
+  root.dataset.feedCleaner = '112';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 111, NAME = 'Resocializer';
+  const VER = 112, NAME = 'Resocializer';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/resocializer/main/resocializer.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true (none right now).
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -129,8 +129,8 @@
     const names = Object.keys(res.sites);
     const rows = !detail ? [] : Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
     // with the breakdown it's as tall as its rows need, at least square, so every kind is listed and they add up to the total
-    const top = names.length > 1 ? 665 : 625, step = 58, last = top + (rows.length - 1) * step;
-    const S = 1080, H = detail ? Math.max(S, last + 170) : top + 95, M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
+    const top = names.length > 1 ? 595 : 545, step = 58, last = top + (rows.length - 1) * step;
+    const S = 1080, H = detail ? Math.max(S, last + 170) : top + 95, M = 54, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
     cv.width = S; cv.height = H;
     const text = (t, x, y, font, color, align) => { g.font = font + ' ' + F; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
     const ring = (x, y, rad, w, color) => { g.beginPath(); g.arc(x, y, rad, 0, 7); g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
@@ -143,10 +143,12 @@
     ring(lx + 34 * k, ly + 36 * k, 8 * k, 6 * k, '#8a8d91'); ring(lx + 66 * k, ly + 64 * k, 8 * k, 6 * k, '#8a8d91');
     text(NAME, M + 112, 132, '600 50px', '#e4e6eb');
     const total = cleanedOf(res);
-    text(total.toLocaleString(), M - 8, 368, '800 200px', '#fff');
-    text((total === 1 ? 'post' : 'posts') + ' cleaned from ' + (res.everyone ? 'everyone’s ' : 'my ') + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? res.everyone ? 31 : 35 : 48) + 'px', '#e4e6eb');
-    text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 530, '400 34px', '#b0b3b8');
-    if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 580, '400 34px', '#b0b3b8');
+    text(total.toLocaleString(), M - 6, 310, '800 150px', '#fff');
+// on one line, as big as fits
+    const what = (total === 1 ? 'post' : 'posts') + ' cleaned ' + (res.everyone ? 'globally in ' : 'from my ') + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed');
+    g.font = '600 100px ' + F; text(what, M, 404, '600 ' + Math.min(60, Math.floor(100 * (S - 2 * M) / g.measureText(what).width)) + 'px', '#fff');
+    text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 462, '400 34px', '#b0b3b8');
+    if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 511, '400 34px', '#b0b3b8');
     // the bars start after the longest label and stop before the longest number
     const label = t => CARD_LABEL[t] || t, wide = (list, font) => { g.font = font + ' ' + F; return Math.max(0, ...list.map(t => g.measureText(t).width)); };
     const bx = M + wide(rows.map(label), '400 36px') + 32, bw = S - M - wide(rows.map(t => res.hidden[t].toLocaleString()), '600 36px') - 32 - bx;
@@ -164,7 +166,7 @@
   const paste = (box, data) => { box.focus(); const d = new DataTransfer(); if (typeof data === 'string') d.setData('text/plain', data); else d.items.add(data); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); };
   // the new post's empty text box; one you've already started is left alone
   const emptyBox = async find => { const box = await waitFor(find); await new Promise(r => setTimeout(r, 400)); if (box.innerText.trim()) throw new Error('started'); return box; };
-  const postText = res => NAME + (res.everyone ? ' has' : '') + ' cleaned ' + cleanedOf(res).toLocaleString() + ' posts out of ' + (res.everyone ? 'everyone\'s ' : 'my ') + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: ' + HOME;
+  const postText = res => NAME + (res.everyone ? ' has' : '') + ' cleaned ' + cleanedOf(res).toLocaleString() + ' posts ' + (res.everyone ? 'globally in ' : 'out of my ') + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: ' + HOME;
 
   // draft: ({ file, text }) => {} fills in a new post on this site, or undefined where that isn't possible
   // pending: a promise of { res, note }; the box opens at once and the picture follows

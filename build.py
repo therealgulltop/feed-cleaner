@@ -27,7 +27,7 @@ live = sys.argv[2:] == ['live']
 page = open('site/index.src.html').read().replace('__VER__', ver).replace('__TOTALS__', '/api/totals' if live else 'https://blog.throbs.net/wp-json/cleaner/v1/totals')
 if not live: page = page.replace(RAW + 'resocializer/main/resocializer.user.js', RAW + 'feed-cleaner/main/feed-cleaner.user.js').replace('https://github.com/therealgulltop/resocializer', 'https://github.com/therealgulltop/feed-cleaner')  # until the repo is renamed
 worker = open('server/worker.js').read()
-for name, var, text in [('page', 'PAGE', page), ('admin', 'ADMIN', open('site/admin.html').read()), ('icon', 'ICON', open('site/favicon.svg').read())]:
+for name, var, text in [('page', 'PAGE', page), ('admin', 'ADMIN', open('site/admin.html').read().replace('__LAND__', open('site/land.txt').read()).replace('__ZONES__', open('site/zones.txt').read())), ('icon', 'ICON', open('site/favicon.svg').read())]:
     line = "import %s from './%s.js';" % (var, name)
     assert line in worker
     worker = worker.replace(line, 'const %s = %s;' % (var, json.dumps(text, ensure_ascii=False)))
