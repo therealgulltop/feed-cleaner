@@ -16,7 +16,15 @@
 body{margin:0;background:#f6f5f3;color:var(--t-fg);font:17px/1.6 system-ui,sans-serif}
 main,footer{max-width:1060px;margin:0 auto;padding:28px 24px;box-sizing:border-box}
 h1{display:flex;align-items:center;gap:.3em;margin:0;font-size:44px;line-height:1.1;color:var(--t-head)}
-h1 svg{width:1em;height:1em}
+h1 svg{width:1em;height:1em;flex:none}
+.log{display:grid;grid-template-columns:auto 1fr;gap:6px 20px;margin:0}
+.log dt{color:var(--t-muted);font-variant-numeric:tabular-nums}
+.log dd{margin:0}
+@media(max-width:640px){.log{display:block}.log dd{margin-bottom:8px}}
+/* the asterisk's note shows on hover, and on a tap or keyboard focus */
+.aka{all:unset;position:relative;cursor:help;color:var(--t-muted);font-size:.6em;vertical-align:super;line-height:1}
+.aka:hover::after,.aka:focus::after{content:attr(aria-label);position:absolute;left:0;top:1em;padding:6px 10px;border-radius:6px;background:#242526;color:#fff;font:14px/1.3 system-ui,sans-serif;white-space:nowrap;z-index:1}
+@media(max-width:640px){.aka:hover::after,.aka:focus::after{left:auto;right:0;top:2.2em}}
 h2{color:var(--t-head);line-height:1.2}
 .tag{margin:.3em 0 1.2em;font-size:22px;line-height:1.3;color:var(--t-muted)}
 a{color:var(--t-link)}
@@ -29,7 +37,7 @@ footer{padding-top:0;color:var(--t-muted);font-size:14px}
 </head>
 <body>
 <main>
-<h1><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#e0245e" stroke-width="9"/><line x1="69" y1="31" x2="31" y2="69" stroke="#e0245e" stroke-width="9" stroke-linecap="round"/><circle cx="34" cy="36" r="8" fill="none" stroke="#8a8d91" stroke-width="6"/><circle cx="66" cy="64" r="8" fill="none" stroke="#8a8d91" stroke-width="6"/></svg>Resocializer</h1>
+<h1><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#e0245e" stroke-width="9"/><line x1="69" y1="31" x2="31" y2="69" stroke="#e0245e" stroke-width="9" stroke-linecap="round"/><circle cx="34" cy="36" r="8" fill="none" stroke="#8a8d91" stroke-width="6"/><circle cx="66" cy="64" r="8" fill="none" stroke="#8a8d91" stroke-width="6"/></svg><span>Resocializer<button type="button" class="aka" aria-label="Formerly known as Feed Cleaner">*</button></span></h1>
 <p class="tag">Puts the social back in social media.</p>
 <style>.fct{display:grid;grid-template-columns:auto auto 1fr;grid-template-areas:"cap cap cap" "pop pop pop";gap:8px 10px;justify-items:start;align-items:center;float:right;width:min(46%,430px);margin:4px 0 14px 22px}@media(max-width:640px){.fct{float:none;width:auto;margin:0 0 1.2em}}h2,.fc-how{clear:both}.fct-cap{grid-area:cap;font:700 15px/1.3 system-ui,sans-serif}.fct-pop{grid-area:pop;max-width:100%;container-type:inline-size}.fct-logo{grid-area:logo}.fct-chip{grid-area:chip}.fct-pop{background:var(--t-surface2);border:1px solid var(--t-line);color:var(--t-fg);box-shadow:0 2px 12px rgba(0,0,0,.16);-webkit-backdrop-filter:var(--t-glass);backdrop-filter:var(--t-glass)}.fct-pop{border-radius:10px;padding:10px 16px;font:400 14.5px/1.5 system-ui,sans-serif;width:100%;min-height:150px;box-sizing:border-box}.fct-tabs{display:flex;gap:18px;margin-bottom:6px}.fct-tabs button{all:unset;cursor:pointer;color:var(--t-muted);border-bottom:2px solid transparent;line-height:1.8}.fct-tabs button:hover{color:var(--t-head)}.fct-tabs button[aria-selected=true]{color:var(--t-head);border-color:#e0245e}.fct-tabs button:focus-visible{outline:2px solid #e0245e;outline-offset:2px}.fct-grid{font-variant-numeric:tabular-nums}.fct-row{display:flex;justify-content:space-between;gap:14px;margin:1px -6px;padding:0 6px;border-radius:3px}.fct-row[title]{cursor:help}.fct-tot{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border-top:1px solid var(--t-line);margin-top:6px;padding-top:6px;font-weight:700;font-size:min(30px,7.5cqw);line-height:1.2;font-variant-numeric:tabular-nums}.fct-dim{color:var(--t-muted);font-size:13px}.fct-chip{border-radius:10px;padding:6px 14px;font:700 26px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums}.fct-logo{width:46px;height:46px;border-radius:50%;box-sizing:border-box;padding:4px}.fco-d{display:inline-block;height:1.2em;line-height:1.2em;overflow:hidden;vertical-align:bottom}.fco-s{display:block;white-space:pre;text-align:center}</style>
 <div class="fct" id="fc-hero" aria-live="polite"></div>
@@ -182,7 +190,18 @@ hash();window.addEventListener("hashchange",hash);
 <p class="cta"><a class="btn" href="https://raw.githubusercontent.com/therealgulltop/resocializer/main/resocializer.user.js">Install Resocializer v__VER__</a></p>
 
 <p>Updates arrive on their own: Tampermonkey checks for new versions automatically.</p>
+<h2 id="new">What’s new</h2>
+<dl class="log">
+<dt>Dec 28, 2026</dt><dd><strong>New name, new home.</strong>  Feed Cleaner is now Resocializer, and it lives here.  If you already had it, there’s nothing to reinstall.</dd>
+<dt></dt><dd><strong>Share everyone’s total.</strong>  The share picture can show your own results or everyone’s, with or without the breakdown.</dd>
+<dt>Dec 27, 2026</dt><dd><strong>All your browsers, added up.</strong>  Your total covers every browser you use, on Facebook and LinkedIn.</dd>
+<dt></dt><dd><strong>Share my results.</strong>  Makes a picture of what you’ve cleaned, and can start the post for you.</dd>
+<dt>Dec 13, 2026</dt><dd>Cleans the Stories tray.</dd>
+<dt>Dec 11, 2026</dt><dd>Cleans ads out of Marketplace.</dd>
+<dt>Dec 6, 2026</dt><dd>First release: one script for Facebook and LinkedIn, on a computer or a phone.</dd>
+</dl>
+<p><a href="https://github.com/therealgulltop/resocializer/commits/main/">Every change, on GitHub</a></p>
 </main>
-<footer>Made by <a href="https://blog.throbs.net/">Rob Eberhardt</a>.  Used to be called Feed Cleaner.</footer>
+<footer>Made by <a href="https://blog.throbs.net/">Rob Eberhardt</a>.</footer>
 </body>
 </html>
