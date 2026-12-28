@@ -36,8 +36,8 @@ td{padding:6px 8px 0;vertical-align:top;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
-<h1><img src="/favicon.svg" alt="">Installs</h1>
-<div>One row per browser, showing its latest report.  Times are in your local time.  <a href="/">Resocializer page</a></div>
+<h1><img src="/favicon.svg" alt=""><span id="total">Installs</span></h1>
+<div>One row per browser, showing its latest report.  People are inferred: the same account, or the same kind of device in the same place.  Times are in your local time.  <a href="/">Resocializer page</a></div>
 <p id="note" role="status">Loading</p>
 <figure id="map"></figure><div id="tallies"></div><div id="bar"></div><table id="list"></table>
 <script>
@@ -67,11 +67,11 @@ const ZONES = Object.fromEntries('__ZONES__'.split(';').map(z => { const [name, 
 const TOP = 84, BOTTOM = -58; // latitudes the map covers
 const map = () => {
   const at = {}; let lost = 0;
-  all.forEach(r => { if (!ZONES[r.tz]) { lost++; return; } const p = at[r.region] = at[r.region] || { n: 0, zones: {} }; p.n++; p.zones[r.tz] = (p.zones[r.tz] || 0) + 1; });
+  all.forEach(r => { if (!ZONES[r.tz]) { lost++; return; } const p = at[r.region] = at[r.region] || { n: 0, rows: [], zones: {} }; p.n++; p.rows.push(r); p.zones[r.tz] = (p.zones[r.tz] || 0) + 1; });
   const dots = Object.entries(at).sort((a, b) => a[1].n - b[1].n).map(([region, p]) => { // biggest last, so it's on top
     const [lat, lon] = ZONES[Object.keys(p.zones).sort((a, b) => p.zones[b] - p.zones[a])[0]], b = el('button', '', p.n);
     b.type = 'button'; b.style.left = (lon + 180) / 3.6 + '%'; b.style.top = 100 * (TOP - lat) / (TOP - BOTTOM) + '%';
-    b.title = region + ': ' + p.n + (p.n === 1 ? ' install' : ' installs'); b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', only.region === region); b.onclick = () => toggle('region', region);
+    b.title = region + ': ' + both(p.rows); b.setAttribute('aria-label', b.title); b.setAttribute('aria-pressed', only.region === region); b.onclick = () => toggle('region', region);
     return b;
   });
   const world = el('div', 'world'); world.innerHTML = '<svg viewBox="-180 ' + -TOP + ' 360 ' + (TOP - BOTTOM) + '" aria-hidden="true"><path d="__LAND__"/></svg>'; world.append(...dots);
@@ -81,14 +81,25 @@ const map = () => {
 const SITE = { 'fb-desktop': 'Facebook (computer)', 'fb-mobile': 'Facebook (phone)', li: 'LinkedIn' };
 const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
 const COLS = [['last', 'Last seen'], ['first', 'First seen', 'wide'], ['system', 'System'], ['browser', 'Browser'], ['sites', 'Sites'], ['region', 'Region (inferred)', 'wide'], ['version', 'Version', 'num'], ['reports', 'Reports', 'num wide']];
-const TALLY = [['systemBig', 'System'], ['browserBig', 'Browser'], ['version', 'Script version'], ['sites', 'Sites'], ['region', 'Region'], ['screen', 'Screen']];
+const TALLY = [['systemBig', 'System'], ['browserBig', 'Browser'], ['version', 'Script version'], ['sites', 'Sites'], ['region', 'Region'], ['screen', 'Screen'], ['person', 'Person (inferred)']];
 let all = [], q = '', sort = 'last', dir = -1, size = 25, page = 0; const only = {};
+// ---- who's behind each install: the same account, or without one, a browser that looks the same in every way that doesn't change with updates ----
+const givePeople = raw => {
+  const look = r => [systemOf(r)[0], browserOf(r)[0], [r.sw, r.sh].sort().join(), r.dpr, r.tz, r.lang, (r.mgr || '').replace(/ [\d.]+$/, '')].join('|'), byLook = {};
+  raw.forEach(r => { if (r.person !== null) (byLook[look(r)] ||= new Set()).add(r.person); });
+  const who = raw.map(r => { const m = byLook[look(r)]; return r.person !== null ? 'account ' + r.person : m && m.size === 1 ? 'account ' + [...m][0] : look(r); });
+  const n = {}; who.forEach(w => { n[w] = (n[w] || 0) + 1; });
+  const order = Object.keys(n).sort((a, b) => n[b] - n[a]);
+  return who.map(w => 'Person ' + (order.indexOf(w) + 1));
+};
+const people = rows => new Set(rows.map(r => r.person)).size;
+const both = rows => rows.length + (rows.length === 1 ? ' install' : ' installs') + ', about ' + people(rows) + (people(rows) === 1 ? ' person' : ' people');
 const row = r => {
   const b = browserOf(r), s = systemOf(r), major = x => (x[0] + ' ' + String(x[1]).split('.')[0]).trim();
   return { id: r.id, last: r.last, first: r.first, system: s.join(' ').trim(), systemBig: major(s), browser: b.join(' ').trim(), browserBig: major(b), sites: r.tools.map(t => SITE[t] || t).sort().join(', '), region: regionOf(r.tz || ''), tz: r.tz || '', version: r.v, reports: r.n,
     screen: r.sw ? r.sw + ' x ' + r.sh : '', window: r.vw ? r.vw + ' x ' + r.vh : '', manager: r.mgr || '', language: r.lang || '', theme: r.dark ? 'Dark' : 'Light', touch: r.touch ? 'Yes' : 'No', depth: r.depth || '', ratio: r.dpr || '', model: r.model || '', cores: r.cores || '', memory: r.mem || '', settings: r.opts || '', agent: r.ua || '' };
 };
-const details = r => ['Install ' + r.id, r.manager, r.screen && 'Screen ' + r.screen, r.window && 'Window ' + r.window, r.tz, r.language, r.theme + ' theme', r.touch === 'Yes' && 'Touch', r.depth && r.depth + '-bit color', r.ratio && 'Pixel ratio ' + r.ratio, r.model && 'Model: ' + r.model, r.cores && r.cores + ' cores', r.memory && r.memory + ' GB memory', r.settings && 'Settings on: ' + r.settings.split(',').join(', '), r.agent].filter(Boolean).join('  ·  ');
+const details = r => ['Install ' + r.id, r.person + ' (matched ' + r.matched + ')', r.manager, r.screen && 'Screen ' + r.screen, r.window && 'Window ' + r.window, r.tz, r.language, r.theme + ' theme', r.touch === 'Yes' && 'Touch', r.depth && r.depth + '-bit color', r.ratio && 'Pixel ratio ' + r.ratio, r.model && 'Model: ' + r.model, r.cores && r.cores + ' cores', r.memory && r.memory + ' GB memory', r.settings && 'Settings on: ' + r.settings.split(',').join(', '), r.agent].filter(Boolean).join('  ·  ');
 const shown = () => all.filter(r => Object.entries(only).every(([k, v]) => String(r[k] || 'Unknown') === v) && (!q || Object.values(r).some(v => String(v).toLowerCase().includes(q.toLowerCase()))))
   .sort((a, b) => { const x = a[sort], y = b[sort]; if (x === '') return 1; if (y === '') return -1; return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
 const csv = rows => {
@@ -106,7 +117,7 @@ const draw = () => {
     return box;
   }));
   map();
-  $('count').textContent = rows.length + ' of ' + all.length + ' installs' + (pages > 1 ? ' · page ' + (page + 1) + ' of ' + pages : '');
+  $('count').textContent = (rows.length < all.length ? 'Showing ' + both(rows) : 'Showing all') + (pages > 1 ? ' · page ' + (page + 1) + ' of ' + pages : '');
   $('prev').hidden = $('next').hidden = pages < 2; $('prev').disabled = !page; $('next').disabled = page >= pages - 1;
   $('clears').replaceChildren(...Object.entries(only).map(([k, v]) => { const b = el('button', '', v + ' ✕'); b.type = 'button'; b.title = 'Clear this filter'; b.onclick = () => { delete only[k]; draw(); }; return b; }));
   const head = el('tr'); COLS.forEach(([k, name, cls]) => { const h = el('th', cls, name + (sort === k ? (dir > 0 ? ' ▲' : ' ▼') : '')); h.tabIndex = 0; h.onclick = () => { if (sort === k) dir = -dir; else { sort = k; dir = 1; } draw(); }; h.onkeydown = e => { if (e.key === 'Enter') h.click(); }; head.append(h); });
@@ -126,7 +137,7 @@ const bar = () => {
   $('bar').append(find, per, btn('Export CSV', 'csv', () => csv(shown())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
 };
 fetch('/admin/installs.json').then(r => { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); }).then(d => {
-  all = d.installs.map(row); $('note').hidden = !d.sample; if (d.sample) { $('note').className = 'sample'; $('note').textContent = 'Sample data.  Made-up installs, so you can try the page before the real ones move over.'; } bar(); draw();
+  const who = givePeople(d.installs); all = d.installs.map((r, i) => ({ ...row(r), person: who[i], matched: r.person !== null ? 'by account' : 'by device' })); $('note').hidden = !d.sample; if (d.sample) { $('note').className = 'sample'; $('note').textContent = 'Sample data.  Made-up installs, so you can try the page before the real ones move over.'; } $('total').textContent = both(all); bar(); draw();
 }).catch(e => { $('note').textContent = "Couldn't load the installs.  " + e.message; });
 </script>
 </body>
