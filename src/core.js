@@ -10,15 +10,34 @@
   const TOUCH = matchMedia('(pointer:coarse)').matches;
   // Saved in the page's own storage, with a copy in the userscript manager's storage: a site can wipe its page storage
   // (Facebook did, taking the totals with it), so a missing key is restored from the copy.
-  const GMOK = typeof GM_getValue === 'function' && typeof GM_setValue === 'function';
+  // Some managers (Userscripts, for Safari) only have the newer GM.getValue, which answers later.  There, the copies are read
+  // before anything else starts, and COPIES lists their names.  If they can't be read, they aren't written either.
+  const COPIES = 'fc-copies', copies = {};
+  let copy = null;
+  if (typeof GM_getValue === 'function' && typeof GM_setValue === 'function') copy = { get: k => GM_getValue(k, null), set: (k, s) => GM_setValue(k, s) };
+  else if (typeof GM === 'object' && GM && typeof GM.getValue === 'function' && typeof GM.setValue === 'function') {
+    const read = async () => {
+      const names = JSON.parse(await GM.getValue(COPIES, '[]'));
+      const all = await Promise.all(names.map(k => GM.getValue(k, null)));
+      names.forEach((k, i) => { copies[k] = all[i]; });
+      return true;
+    };
+    const failed = e => { console.warn(NAME + ': could not write to the userscript manager\'s storage', e); };
+    const ok = await Promise.race([read().catch(() => false), new Promise(no => setTimeout(no, 3000, false))]);
+    if (ok) copy = { get: k => k in copies ? copies[k] : null, set: (k, s) => {
+      const isNew = !(k in copies); copies[k] = s;
+      GM.setValue(k, s).catch(failed);
+      if (isNew) GM.setValue(COPIES, JSON.stringify(Object.keys(copies))).catch(failed);
+    } };
+  }
   const store = {
     get(k, d) {
       try {
         let raw = localStorage.getItem(k);
-        if (GMOK) {
-          const c = GM_getValue(k, null);
+        if (copy) {
+          const c = copy.get(k);
           if (raw === null && typeof c === 'string') { raw = c; try { localStorage.setItem(k, c); } catch (e) {} } // wiped: put it back
-          else if (raw !== null && typeof c !== 'string') GM_setValue(k, raw); // no copy yet: make one
+          else if (raw !== null && typeof c !== 'string') copy.set(k, raw); // no copy yet: make one
         }
         const v = JSON.parse(raw || 'null'); return v === null ? d : v;
       } catch (e) { return d; }
@@ -26,7 +45,7 @@
     set(k, v) {
       const s = typeof v === 'string' ? v : JSON.stringify(v);
       try { localStorage.setItem(k, s); } catch (e) {}
-      if (GMOK) try { GM_setValue(k, s); } catch (e) {}
+      if (copy) try { copy.set(k, s); } catch (e) {}
     },
   };
   const loadOpt = (key, defaults) => Object.assign({}, defaults, store.get(key, {}));
@@ -45,24 +64,36 @@
     return s;
   };
 
-  // ---- update check: a browser can keep running the old copy after an update until the tab is closed, so compare with GitHub ----
-  // manual (a tap on the version) skips the 5-minute memory and the "dismissed" note; done(latest or null) reports back
+  // ---- update check: the userscript manager updates the script by itself, but slowly.  So the notice waits until this browser has
+  // been behind for 3 days, and closing it keeps it away for a week ----
+  // manual (a tap on the version) skips the waiting and the 5-minute memory; done(latest or null) reports back
+  const WAIT = 3 * DAY, QUIET = 7 * DAY, STRIP = 34;
   const checkLatest = (site, manual, done) => {
     if (typeof GM_xmlhttpRequest !== 'function') { if (done) done(null); return; }
     const KEY = 'fc-latest';
     const tell = latest => {
       if (!(latest > VER) || document.querySelector('.fc-stale')) return;
-      if (!manual && +store.get(KEY + '-dismissed', 0) === latest) return;
-      const b = el('div', 'position:fixed;left:12px;right:12px;top:12px;z-index:10001;max-width:560px;margin:0 auto;padding:12px 14px;border-radius:10px;background:#242526;color:#e4e6eb;font:14px/1.4 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6);display:flex;gap:12px;align-items:center');
+      let behind = store.get('fc-behind', null);
+      if (!behind || behind.ver !== VER) store.set('fc-behind', behind = { ver: VER, at: Date.now() });
+      if (!manual && (Date.now() - behind.at < WAIT || Date.now() - store.get('fc-quiet', 0) < QUIET)) return;
+      // a slim strip under the site's own header.  It pushes the page down and scrolls away with it; after a tap on the version it stays in view
+      let top = 0;
+      document.querySelectorAll('[role="banner"],[role="banner"] *').forEach(e => {
+        const q = e.getBoundingClientRect();
+        if (q.top <= 1 && q.height > 30 && q.height < 150 && getComputedStyle(e).position === 'fixed') top = Math.max(top, q.bottom);
+      });
+      const b = el('div', 'position:' + (manual ? 'fixed' : 'absolute') + ';left:0;right:0;top:' + top + 'px;z-index:2;height:' + STRIP + 'px;box-sizing:border-box;background:#242526;color:#e4e6eb;border-bottom:1px solid #3e4042;font:13px/1 system-ui,sans-serif;display:flex;gap:6px;align-items:center;justify-content:center;white-space:nowrap');
       b.className = 'fc-stale';
-      // Update opens the script itself, which Tampermonkey turns into its update page
-      const a = el('a', 'flex:none;padding:6px 12px;border-radius:6px;background:' + RED + ';color:#fff;font-weight:600;text-decoration:none', 'Update');
+      const pad = document.body.style.paddingTop;
+      // Update opens the script itself, which the userscript manager turns into its update page
+      const a = el('a', 'color:#ff6b93;font-weight:600;text-decoration:underline', 'Update');
       a.target = '_blank'; a.rel = 'noopener'; a.href = FILE + '?v=' + latest;
-      const x = el('span', 'flex:none;cursor:pointer;color:#b0b3b8;font-size:18px;padding:0 4px', '✕');
+      const x = el('span', 'cursor:pointer;color:#b0b3b8;font-size:15px;padding:8px', '✕');
       x.setAttribute('role', 'button'); x.title = 'Dismiss';
-      x.addEventListener('click', () => { b.remove(); store.set(KEY + '-dismissed', latest); });
-      b.append(el('div', 'flex:1', NAME + ' v' + latest + ' is out (this tab runs v' + VER + ').  ' + (TOUCH ? 'Tap' : 'Click') + ' Update, confirm in Tampermonkey, then close this tab and reopen ' + site + '.'), a, x);
+      x.addEventListener('click', () => { b.remove(); document.body.style.paddingTop = pad; store.set('fc-quiet', Date.now()); });
+      b.append(el('span', '', NAME + ' v' + latest + ' is out.'), a, el('span', '', 'then reopen ' + site), x);
       document.body.appendChild(b);
+      if (!manual) document.body.style.paddingTop = STRIP + 'px';
     };
     const c = store.get(KEY, null);
     if (!manual && c && Date.now() - c.at < 5 * 60000) return tell(c.v);
@@ -581,10 +612,8 @@
       h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
     });
     addEventListener('resize', place);
-    // once shortly after loading, then every 10 minutes, since the update usually lands while the tab is already open
     setTimeout(() => checkLatest(cfg.site), 5000);
     setTimeout(() => checkEarly(REPORT), 2000);
     setTimeout(lastMine, 1500);
-    setInterval(() => checkLatest(cfg.site), 10 * 60000);
     return { gear, panel, box, stats, boxes, show, place, save };
   };

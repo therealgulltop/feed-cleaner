@@ -12,13 +12,15 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM.getValue
+// @grant        GM.setValue
 // @connect      raw.githubusercontent.com
 // @connect      www.facebook.com
 __CONNECT__
 // ==/UserScript==
 // One script for Facebook (phone and computer layouts) and LinkedIn.  It only changes what's on your screen.
 // Tap the logo in the bottom corner for settings, and the percentage beside it for what's been hidden.
-(() => {
+(async () => {
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
