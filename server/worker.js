@@ -244,9 +244,11 @@ const locked = async (req, env) => {
   return refuse(401, 'Wrong password.');
 };
 const installs = async db => {
-  const [rows, uses, sample] = (await db.batch([db.prepare('SELECT * FROM installs'), db.prepare('SELECT idh, tool FROM sites'), db.prepare("SELECT 1 FROM settings WHERE name = 'sample'")])).map(r => r.results);
+  const [rows, uses, sample, owners] = (await db.batch([db.prepare('SELECT * FROM installs'), db.prepare('SELECT idh, tool FROM sites'), db.prepare("SELECT 1 FROM settings WHERE name = 'sample'"),
+    db.prepare('SELECT idh, MIN(person) person FROM browsers GROUP BY idh')])).map(r => r.results);
   const tools = {}; uses.forEach(u => (tools[u.idh] = tools[u.idh] || []).push(u.tool));
-  return json({ sample: sample.length > 0, installs: rows.map(r => ({ ...JSON.parse(r.env), id: r.idh.slice(0, 6), first: r.first, last: r.last, n: r.reports, v: r.v, tools: tools[r.idh] || [] })) });
+  const person = Object.fromEntries(owners.map(o => [o.idh, o.person])); // only known from v97 on, when the script began sending a scrambled account
+  return json({ sample: sample.length > 0, installs: rows.map(r => ({ ...JSON.parse(r.env), id: r.idh.slice(0, 6), first: r.first, last: r.last, n: r.reports, v: r.v, person: person[r.idh] ?? null, tools: tools[r.idh] || [] })) });
 };
 
 const html = (body, extra = {}) => new Response(body, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', ...extra } });
