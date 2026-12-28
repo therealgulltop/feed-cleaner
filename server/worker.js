@@ -69,8 +69,8 @@ const hit = async (req, db) => {
   if (!r) return json({ ok: false }, 400);
   if (await tooMany(db, r.ip, 'h')) return json({ ok: false, skipped: true }, 429); // the script keeps its counts and sends them next time
   const { p, tool, fam } = r, t = now(), day = utcDay(t), v = int(p.v, 1e6), idh = await idHash(db, p.id);
-  // at most one report every 4 minutes from an install on each site (the script reports every 5)
-  if (idh && await db.prepare("SELECT 1 FROM sites WHERE idh = ? AND substr(tool, 1, 2) = ? AND last > ?").bind(idh, fam, t - 240).first()) return json({ ok: true, skipped: true });
+  // at most one report every 50 seconds from an install on each site (the script waits at least a minute)
+  if (idh && await db.prepare("SELECT 1 FROM sites WHERE idh = ? AND substr(tool, 1, 2) = ? AND last > ?").bind(idh, fam, t - 50).first()) return json({ ok: true, skipped: true });
 
   const by = {}; let cleaned = 0;
   for (const k of KINDS) { const n = int(isObj(p.hidden) ? p.hidden[k] : 0, MAX); if (n) { by[k] = n; cleaned += n; } }
