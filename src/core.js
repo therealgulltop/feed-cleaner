@@ -99,12 +99,13 @@
   const CARD_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Strangers', plain: 'Backgrounds', ai: 'AI content', reels: 'Reels', reactions: 'Someone reacted', comments: 'Someone commented' };
   // the same kinds as the menu names them, in the order the Total tab lists them
   const ROW_LABEL = { ads: 'Ads', suggestions: 'Suggestions', strangers: 'Randos', ai: 'AI content', reels: 'Reels', reactions: 'Reactions', comments: 'Comments', plain: 'Backgrounds removed' };
-  const drawCard = res => {
+  // res: { seen, hidden, sites, when, browsers, everyone }.  detail adds a bar for each kind
+  const drawCard = (res, detail) => {
     const names = Object.keys(res.sites);
-    const rows = Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
-    // as tall as its rows need, at least square, so every kind is listed and they add up to the total
+    const rows = !detail ? [] : Object.keys(res.hidden).filter(t => res.hidden[t] > 0).sort((a, b) => res.hidden[b] - res.hidden[a]);
+    // with the breakdown it's as tall as its rows need, at least square, so every kind is listed and they add up to the total
     const top = names.length > 1 ? 665 : 625, step = 58, last = top + (rows.length - 1) * step;
-    const S = 1080, H = Math.max(S, last + 170), M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
+    const S = 1080, H = detail ? Math.max(S, last + 170) : top + 95, M = 90, cv = el('canvas'), g = cv.getContext('2d'), F = 'system-ui, sans-serif';
     cv.width = S; cv.height = H;
     const text = (t, x, y, font, color, align) => { g.font = font + ' ' + F; g.fillStyle = color; g.textAlign = align || 'left'; g.fillText(t, x, y); };
     const ring = (x, y, rad, w, color) => { g.beginPath(); g.arc(x, y, rad, 0, 7); g.lineWidth = w; g.strokeStyle = color; g.stroke(); };
@@ -116,9 +117,9 @@
     g.beginPath(); g.moveTo(lx + 69 * k, ly + 31 * k); g.lineTo(lx + 31 * k, ly + 69 * k); g.lineCap = 'round'; g.stroke();
     ring(lx + 34 * k, ly + 36 * k, 8 * k, 6 * k, '#8a8d91'); ring(lx + 66 * k, ly + 64 * k, 8 * k, 6 * k, '#8a8d91');
     text(NAME, M + 112, 132, '600 50px', '#e4e6eb');
-    const total = rows.reduce((a, t) => a + res.hidden[t], 0);
+    const total = cleanedOf(res);
     text(total.toLocaleString(), M - 8, 368, '800 200px', '#fff');
-    text((total === 1 ? 'post' : 'posts') + ' cleaned from my ' + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? 35 : 48) + 'px', '#e4e6eb');
+    text((total === 1 ? 'post' : 'posts') + ' cleaned from ' + (res.everyone ? 'everyone’s ' : 'my ') + names.join(' and ') + (names.length > 1 ? ' feeds' : ' feed'), M, 470, '600 ' + (names.length > 1 ? res.everyone ? 31 : 35 : 48) + 'px', '#e4e6eb');
     text(res.when + (res.seen ? ' · ' + Math.round(100 * total / res.seen) + '% of the feed' : '') + (res.browsers > 1 ? ' · ' + res.browsers + ' browsers' : ''), M, 530, '400 34px', '#b0b3b8');
     if (names.length > 1) text(names.map(n => n + ' ' + res.sites[n].toLocaleString()).join('  ·  '), M, 580, '400 34px', '#b0b3b8');
     // the bars start after the longest label and stop before the longest number
@@ -138,10 +139,20 @@
   const paste = (box, data) => { box.focus(); const d = new DataTransfer(); if (typeof data === 'string') d.setData('text/plain', data); else d.items.add(data); box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); };
   // the new post's empty text box; one you've already started is left alone
   const emptyBox = async find => { const box = await waitFor(find); await new Promise(r => setTimeout(r, 400)); if (box.innerText.trim()) throw new Error('started'); return box; };
-  const postText = res => NAME + ' cleaned ' + cleanedOf(res).toLocaleString() + ' posts out of my ' + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: ' + HOME;
+  const postText = res => NAME + (res.everyone ? ' has' : '') + ' cleaned ' + cleanedOf(res).toLocaleString() + ' posts out of ' + (res.everyone ? 'everyone\'s ' : 'my ') + Object.keys(res.sites).join(' and ') + (Object.keys(res.sites).length > 1 ? ' feeds ' : ' feed ') + res.when + '.\n\nIt\'s free: ' + HOME;
 
   // draft: ({ file, text }) => {} fills in a new post on this site, or undefined where that isn't possible
   // pending: a promise of { res, note }; the box opens at once and the picture follows
+  // everyone's totals, the same ones as the counter on the page
+  const COUNTING_SINCE = new Date(2026, 11, 7);
+  const askEveryone = () => new Promise((ok, no) => GM_xmlhttpRequest({ method: 'GET', url: API + 'totals', timeout: 8000, anonymous: true, onerror: no, ontimeout: no, onload: r => {
+    try {
+      const t = JSON.parse(r.responseText), res = { seen: 0, hidden: {}, sites: {}, everyone: true, browsers: 0, when: since(COUNTING_SINCE) };
+      Object.keys(TOTAL_SITES).forEach(k => { const h = Object.assign({}, t[k].hidden, { plain: t[k].plain }); addTo(res, t[k].seen, h); res.sites[TOTAL_SITES[k]] = cleanedOf({ hidden: h }); });
+      ok(res);
+    } catch (e) { no(e); }
+  } }));
+  const TOTAL_SITES = { fb: 'Facebook', li: 'LinkedIn' };
   const openCard = (pending, draft) => {
     const back = el('div', 'position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);font:14px/1.4 system-ui,sans-serif');
     back.className = 'fc-card'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-label', 'Share my results');
@@ -154,33 +165,53 @@
       const b = el('button', 'cursor:pointer;padding:7px 14px;border-radius:6px;border:1px solid ' + (main ? RED : '#5d6064') + ';background:' + (main ? RED : 'transparent') + ';color:#fff;font:600 14px/1.2 system-ui,sans-serif', label);
       b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b);
     };
-    // made ahead of the tap: browsers only allow sharing and copying right after one
+    // whose results, and how much of them.  The breakdown choice is remembered
+    const picks = el('div', 'display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:10px'), pic = el('div');
+    const pick = (type, label, on, fn) => {
+      const l = el('label', 'display:flex;align-items:center;gap:6px;cursor:pointer'), i = el('input', 'width:15px;height:15px;margin:0;cursor:pointer;accent-color:' + RED);
+      i.type = type; if (type === 'radio') i.name = 'fc-who'; i.checked = on; i.addEventListener('change', () => { fn(i.checked); draw(); }); l.append(i, label); picks.appendChild(l);
+    };
+    let who = 'mine', detail = store.get('fc-card-detail', 0) === 1, turn = 0;
+    const asked = { mine: pending }; // each is asked for once
+    pick('radio', 'Mine', true, () => { who = 'mine'; }); pick('radio', 'Everyone’s', false, () => { who = 'all'; asked.all = asked.all || askEveryone().then(res => ({ res, note: '' })); });
+    pick('checkbox', 'Show the breakdown', detail, on => { detail = on; store.set('fc-card-detail', on ? 1 : 0); });
+    // the picture is made ahead of the tap: browsers only allow sharing and copying right after one
     // (canShare is false where the site itself forbids sharing; a phone then gets Save, since apps rarely take a pasted picture)
-    let file = null;
-    note.textContent = 'Adding up your browsers...';
-    pending.then(({ res, note: why }) => {
-    if (!back.isConnected) return; // closed while waiting
-    const cv = drawCard(res);
-    cv.style.cssText = 'display:block;width:100%;height:auto;border-radius:8px';
-    box.style.width = 'min(420px,calc(100vw - 24px),calc((100vh - 130px) * ' + (cv.width / cv.height).toFixed(3) + '))';
-    box.prepend(cv); note.textContent = why;
+    let file = null, shown = null;
     const save = () => { const a = el('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); note.textContent = 'Saved to your downloads.  Add it to a post as a photo.'; };
-    cv.toBlob(blob => {
-      if (!blob) { note.textContent = 'This browser couldn\'t make the picture.'; return; }
-      file = new File([blob], 'resocializer-results.png', { type: 'image/png' });
-      const failed = what => e => { if (e && e.name === 'AbortError') return; note.textContent = what + ' didn\'t work here.  Use Save instead.'; };
+    const failed = what => e => { if (e && e.name === 'AbortError') return; note.textContent = what + ' didn\'t work here.  Use Save instead.'; };
+    const buttons = () => {
       let canShare = false; try { canShare = TOUCH && !!navigator.canShare && navigator.canShare({ files: [file] }); } catch (e) {}
       if (draft) button('Start my post', true, () => {
         back.style.display = 'none'; // the site's own box opens in its place
-        draft({ file, text: postText(res) }).then(close, e => { back.style.display = 'flex'; note.textContent = e.message === 'started' ? 'You already have a post started, so I left it alone.' : 'Couldn\'t fill in the post here.  Use Copy picture instead.'; });
+        draft({ file, text: postText(shown) }).then(close, e => { back.style.display = 'flex'; note.textContent = e.message === 'started' ? 'You already have a post started, so I left it alone.' : 'Couldn\'t fill in the post here.  Use Copy picture instead.'; });
       });
       if (canShare) button('Share', true, () => { navigator.share({ files: [file], text: 'https://' + PAGE + '/' }).catch(failed('Sharing')); });
-      else if (!TOUCH && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem === 'function') button('Copy picture', !draft, () => { navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => { note.textContent = 'Copied.  Paste it into a new post.'; }, failed('Copying')); });
+      else if (!TOUCH && navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem === 'function') button('Copy picture', !draft, () => { navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]).then(() => { note.textContent = 'Copied.  Paste it into a new post.'; }, failed('Copying')); });
       button('Save', !bar.childElementCount, save);
       button('Close', false, close);
-    }, 'image/png');
-    });
-    box.append(bar, note); back.appendChild(box);
+    };
+    const draw = () => {
+      const mine = ++turn, late = () => mine !== turn || !back.isConnected; // closed, or another choice made, while waiting
+      bar.style.visibility = 'hidden'; pic.style.opacity = '.3'; // no sharing the last picture by mistake
+      note.textContent = who === 'mine' ? 'Adding up your browsers...' : 'Getting everyone\'s total...';
+      asked[who].then(({ res, note: why }) => {
+        if (late()) return;
+        const cv = drawCard(res, detail);
+        cv.style.cssText = 'display:block;width:100%;height:auto;border-radius:8px';
+        box.style.width = 'min(420px,calc(100vw - 24px),calc((100vh - 170px) * ' + (cv.width / cv.height).toFixed(3) + '))';
+        pic.replaceChildren(cv);
+        cv.toBlob(blob => {
+          if (late()) return;
+          if (!blob) { note.textContent = 'This browser couldn\'t make the picture.'; return; }
+          file = new File([blob], 'resocializer-results.png', { type: 'image/png' }); shown = res; note.textContent = why;
+          if (!bar.childElementCount) buttons();
+          bar.style.visibility = pic.style.opacity = '';
+        }, 'image/png');
+      }, () => { if (late()) return; asked[who] = null; note.textContent = 'Couldn\'t get everyone\'s total.  Try again in a minute.'; });
+    };
+    draw();
+    box.append(pic, picks, bar, note); back.appendChild(box);
     back.addEventListener('click', e => { e.stopPropagation(); if (e.target === back) close(); });
     addEventListener('keydown', esc, true);
     document.body.appendChild(back);
@@ -302,10 +333,19 @@
       else {
         if (!mine) { mineMsg = 'Adding up your browsers...'; show(); }
         const srv = await askMine('mine');
-        if (srv && srv.ok) { mine = srv.found && srv.list ? srv : null; mineMsg = ''; takeEarly(srv); }
+        if (srv && srv.ok) { mine = srv.found && srv.list ? srv : null; mineMsg = ''; takeEarly(srv); store.set('fc-mine', { at: Date.now(), acct: await acctId(), mine }); }
         else if (!mine) { mineMsg = 'This browser only: couldn\'t reach the others.'; }
       }
       show();
+    };
+    // the counter needs the total on every page, so the last answer is kept, for this account only, and asked again after an hour
+    const lastMine = async () => {
+      if (!opt.share || typeof GM_xmlhttpRequest !== 'function') return;
+      const kept = store.get('fc-mine', null), acct = await acctId();
+      if (!acct || mine) return;
+      const ours = kept && kept.acct === acct;
+      if (ours && kept.mine) { mine = kept.mine; show(); }
+      if (!ours || Date.now() - kept.at > 36e5) loadMine();
     };
     const lifeKinds = h => { const o = {}; Object.keys(h).forEach(k => { o[shareName(k)] = h[k]; }); return o; };
     const lifeRow = () => {
@@ -371,10 +411,10 @@
       leaving = setTimeout(() => shareCounts(LEAVE), Math.max(0, last + LEAVE - Date.now()));
     });
 
-    // ---- the counter (only the share of posts hidden) and, from a tap on it, the breakdown ----
+    // ---- the counter (only the share of posts cleaned, in total) and, from a tap on it, the breakdown ----
     const box = el('div', 'position:fixed;' + side + ':56px;bottom:8px;min-height:36px;box-sizing:border-box;display:flex;align-items:center;z-index:9999;padding:4px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:13px/1.4 system-ui,sans-serif;cursor:grab;user-select:none');
     const stats = el('div', 'position:fixed;z-index:10000;display:none;box-sizing:border-box;min-width:250px;max-width:calc(100vw - 8px);padding:6px 10px;border-radius:8px;' + GLASS + ';color:#fff;font:14px/1.5 system-ui,sans-serif;box-shadow:0 2px 12px rgba(0,0,0,.6)');
-    let statTab = 0; // 0 = this session, 1 = total, 2 = browsers
+    let statTab = 1; // 0 = this session, 1 = total, 2 = browsers
     const NUM = 'font-variant-numeric:tabular-nums';
     const T0 = Date.now(); // when this page's count started
     const drawStats = c => {
@@ -411,7 +451,7 @@
       const c = now();
       saveLife(c);
       if (!box.isConnected) document.body.appendChild(box);
-      const hid = cfg.types.reduce((a, [k]) => a + c.hidden[k], 0), pct = (c.seen ? Math.round(100 * hid / c.seen) : 0) + '%';
+      const all = sumUp(allRows()), pct = (all.seen ? Math.min(100, Math.round(100 * cleanedOf(all) / all.seen)) : 0) + '%'; // in total, on all your browsers
       if (box.textContent !== pct) { box.textContent = pct; place(); }
       if (stats.style.display !== 'block') return;
       drawStats(c);
@@ -542,6 +582,7 @@
     // once shortly after loading, then every 10 minutes, since the update usually lands while the tab is already open
     setTimeout(() => checkLatest(cfg.site), 5000);
     setTimeout(() => checkEarly(REPORT), 2000);
+    setTimeout(lastMine, 1500);
     setInterval(() => checkLatest(cfg.site), 10 * 60000);
     return { gear, panel, box, stats, boxes, show, place, save };
   };
