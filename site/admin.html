@@ -113,7 +113,7 @@ const shown = () => all.filter(r => Object.entries(only).every(([k, v]) => Strin
 const sorted = rows => rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x === '') return 1; if (y === '') return -1; return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
 const persons = rows => Object.values(Object.groupBy(rows, r => r.person)).map(g => {
   const each = f => [...new Set(g.flatMap(f))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ');
-  return { person: g[0].person, installs: g.length, last: Math.max(...g.map(r => r.last)), first: Math.min(...g.map(r => r.first)), system: each(r => r.systemBig.replace(/ \d+$/, '')), browser: each(r => r.browserBig.replace(/ \d+$/, '')), sites: each(r => r.sites ? r.sites.split(', ') : []), region: each(r => r.region), reports: g.reduce((n, r) => n + r.reports, 0) };
+  return { person: g[0].person, installs: g.length, last: Math.max(...g.map(r => r.last)), first: Math.min(...g.map(r => r.first)), system: each(r => r.systemBig.replace(/ \d+( or \d+)?$/, '')), browser: each(r => r.browserBig.replace(/ \d+$/, '')), sites: each(r => r.sites ? r.sites.split(', ') : []), region: each(r => r.region), reports: g.reduce((n, r) => n + r.reports, 0) };
 });
 const listed = () => { const rows = shown(); return sorted(view === 'people' ? persons(rows) : rows); };
 const csv = rows => {
