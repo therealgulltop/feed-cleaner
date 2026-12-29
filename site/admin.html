@@ -10,19 +10,23 @@ body{margin:0;padding:16px 20px;background:var(--page);color:var(--fg);font:14px
 h1{display:flex;align-items:center;gap:8px;margin:0 0 4px;font-size:24px}h1 img{width:24px;height:24px}
 a{color:var(--link)}
 .sample{padding:8px 12px;border-radius:6px;background:var(--amber);font-weight:600}
-#map{position:relative;max-width:760px;margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--box)}
+#map{position:relative;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--box)}
 .world{position:relative}
 #map svg{display:block;width:100%;fill:var(--land)}
 #map button{all:unset;position:absolute;box-sizing:border-box;min-width:22px;padding:0 5px;border-radius:11px;translate:-50% -50%;background:#e0245e;color:#fff;font:600 12px/22px system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:0 0 0 2px var(--box)}
 #map button:hover,#map button:focus-visible{outline:2px solid var(--link);z-index:1}
 #map.some button[aria-pressed=false]{opacity:.35}
 #map figcaption{padding:2px 10px 6px;color:var(--muted);font-size:12.5px}
-#tallies{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
-#tallies section{padding:8px 6px;border:1px solid var(--line);border-radius:8px;background:var(--box)}
-#tallies h2{margin:0 6px 4px;font-size:13px}
-#tallies button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:16px;width:100%;padding:1px 6px;border-radius:4px;cursor:pointer;font-variant-numeric:tabular-nums}
-#tallies button:hover,tbody tr:hover,tbody tr:hover+.more,tbody tr:has(+.more:hover){background:var(--hover)}
-#tallies button[aria-pressed=true]{box-shadow:inset 3px 0 #e0245e;font-weight:600}
+#top{display:grid;grid-template-columns:minmax(0,760px) minmax(330px,470px);gap:12px;margin:12px 0}
+#tallies{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;background:var(--box)}
+#tabs{display:flex;flex-wrap:wrap;gap:0 2px;padding:4px 6px 0;border-bottom:1px solid var(--line)}
+#tabs button{all:unset;padding:5px 7px;border-radius:4px 4px 0 0;color:var(--muted);cursor:pointer}
+#tabs button:hover{background:var(--hover)}
+#tabs button[aria-selected=true]{color:var(--fg);font-weight:600;box-shadow:inset 0 -3px #e0245e}
+#values{flex:1;contain:size;overflow-y:auto;padding:6px} /* as tall as the map; a longer list scrolls */
+#values button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;gap:16px;width:100%;padding:2px 8px;border-radius:4px;cursor:pointer;font-variant-numeric:tabular-nums}
+#values button:hover,tbody tr:hover,tbody tr:hover+.more,tbody tr:has(+.more:hover){background:var(--hover)}
+#values button[aria-pressed=true]{box-shadow:inset 3px 0 #e0245e;font-weight:600}
 button:focus-visible,th:focus-visible{outline:2px solid var(--link)}
 #bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}#bar output{margin-left:auto}
 #bar button,#bar select,#bar input{font:inherit;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--fg)}
@@ -30,16 +34,17 @@ button:focus-visible,th:focus-visible{outline:2px solid var(--link)}
 table{width:100%;border-collapse:collapse;background:var(--box)}
 th{position:sticky;top:0;padding:6px 8px;text-align:left;background:var(--box);border-bottom:2px solid var(--line);cursor:pointer}th:hover{color:var(--link)}
 td{padding:6px 8px 0;vertical-align:top;border-top:1px solid var(--line)}
+#list:not(.full) .more{display:none}
 .more td{padding:0 8px 6px;border:0;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
 .num{text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:700px){body{padding:12px}.wide{display:none}th{padding:6px 4px}td{padding:6px 4px 0;font-size:13px}}
+@media(max-width:700px){#top{grid-template-columns:minmax(0,1fr)}#values{contain:none;max-height:240px}body{padding:12px}.wide{display:none}th{padding:6px 4px}td{padding:6px 4px 0;font-size:13px}}
 </style>
 </head>
 <body>
 <h1><img src="/favicon.svg" alt=""><span id="total">Installs</span></h1>
 <div>One row per browser, showing its latest report.  People are inferred: the same account, or the same kind of device in the same place.  Times are in your local time.  <a href="/">Resocializer page</a> · <a href="/admin/out">Sign out</a></div>
 <p id="note" role="status">Loading</p>
-<figure id="map"></figure><div id="tallies"></div><div id="bar"></div><table id="list"></table>
+<div id="top"><figure id="map"></figure><section id="tallies"><div id="tabs" role="tablist"></div><div id="values" role="tabpanel"></div></section></div><div id="bar"></div><table id="list"></table>
 <script>
 const $ = id => document.getElementById(id), el = (t, cls, text) => { const e = document.createElement(t); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const browserOf = r => {
@@ -81,7 +86,7 @@ const map = () => {
 const SITE = { 'fb-desktop': 'Facebook (computer)', 'fb-mobile': 'Facebook (phone)', li: 'LinkedIn' };
 const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
 const COLS = [['last', 'Last seen'], ['first', 'First seen', 'wide'], ['system', 'System'], ['browser', 'Browser'], ['sites', 'Sites'], ['region', 'Region (inferred)', 'wide'], ['version', 'Version', 'num'], ['reports', 'Reports', 'num wide']];
-const TALLY = [['systemBig', 'System'], ['browserBig', 'Browser'], ['version', 'Script version'], ['sites', 'Sites'], ['region', 'Region'], ['screen', 'Screen'], ['person', 'Person (inferred)']];
+const TALLY = [['systemBig', 'System'], ['browserBig', 'Browser'], ['version', 'Version'], ['sites', 'Sites'], ['region', 'Region'], ['screen', 'Screen'], ['person', 'Person']];
 let all = [], q = '', sort = 'last', dir = -1, size = 25, page = 0; const only = {};
 // ---- who's behind each install: the same account, or without one, a browser that looks the same in every way that doesn't change with updates ----
 const givePeople = raw => {
@@ -108,14 +113,14 @@ const csv = rows => {
   a.href = URL.createObjectURL(new Blob([[keys.join(',')].concat(rows.map(r => keys.map(k => cell(k === 'last' || k === 'first' ? when(r[k]) : r[k])).join(','))).join('\n')], { type: 'text/csv' }));
   a.download = 'resocializer-installs.csv'; a.click();
 };
+let tab = TALLY[0][0]; // which breakdown is showing
 const toggle = (k, v) => { if (only[k] === v) delete only[k]; else only[k] = v; page = 0; draw(); };
 const draw = () => {
   const rows = shown(), per = size || rows.length || 1, pages = Math.max(1, Math.ceil(rows.length / per)); page = Math.min(page, pages - 1);
-  $('tallies').replaceChildren(...TALLY.map(([k, name]) => {
-    const box = el('section'), n = {}; all.forEach(r => { const v = String(r[k] || 'Unknown'); n[v] = (n[v] || 0) + 1; });
-    box.append(el('h2', '', name), ...Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([v, c]) => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', only[k] === v); b.title = only[k] === v ? 'Clear this filter' : 'Show only these'; b.append(el('span', '', v), el('span', '', c)); b.onclick = () => toggle(k, v); return b; }));
-    return box;
-  }));
+  $('tabs').replaceChildren(...TALLY.map(([k, name]) => { const b = el('button', '', name); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.onclick = () => { tab = k; draw(); $('values').scrollTop = 0; $('tabs').querySelector('[aria-selected=true]').focus(); }; return b; }));
+  const n = {}, was = $('values').scrollTop; all.forEach(r => { const v = String(r[tab] || 'Unknown'); n[v] = (n[v] || 0) + 1; });
+  $('values').replaceChildren(...Object.entries(n).sort((a, b) => b[1] - a[1]).map(([v, c]) => { const b = el('button'), on = only[tab] === v; b.type = 'button'; b.setAttribute('aria-pressed', on); b.title = on ? 'Clear this filter' : 'Show only these'; b.append(el('span', '', v), el('span', '', c)); b.onclick = () => toggle(tab, v); return b; }));
+  $('values').scrollTop = was;
   map();
   $('count').textContent = (rows.length < all.length ? 'Showing ' + both(rows) : 'Showing all') + (pages > 1 ? ' · page ' + (page + 1) + ' of ' + pages : '');
   $('prev').hidden = $('next').hidden = pages < 2; $('prev').disabled = !page; $('next').disabled = page >= pages - 1;
@@ -133,8 +138,13 @@ const bar = () => {
   const find = el('input'); find.type = 'search'; find.placeholder = 'Search installs'; find.setAttribute('aria-label', 'Search installs'); find.oninput = () => { q = find.value; page = 0; draw(); };
   const per = el('select'); per.setAttribute('aria-label', 'Rows per page'); [25, 50, 100, 0].forEach(n => { const o = el('option', '', n || 'All'); o.value = n; per.append(o); }); per.onchange = () => { size = +per.value; page = 0; draw(); };
   const btn = (name, id, fn) => { const b = el('button', '', name); b.type = 'button'; b.id = id; b.onclick = fn; return b; };
+  // the second line of each row: off until asked for, then remembered in this browser
+  const full = el('input'), fullBox = el('label', '', ' Details'); full.type = 'checkbox'; fullBox.prepend(full);
+  try { full.checked = localStorage.getItem('details') === '1'; } catch (e) { console.warn(e); }
+  const showFull = () => $('list').classList.toggle('full', full.checked); showFull();
+  full.onchange = () => { showFull(); try { localStorage.setItem('details', full.checked ? '1' : '0'); } catch (e) { console.warn(e); } };
   const clears = el('span'); clears.id = 'clears'; const count = el('output'); count.id = 'count';
-  $('bar').append(find, per, btn('Export CSV', 'csv', () => csv(shown())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
+  $('bar').append(find, per, fullBox, btn('Export CSV', 'csv', () => csv(shown())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
 };
 fetch('/admin/installs.json').then(r => { if (r.status === 401) location.reload(); if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); }).then(d => {
   const who = givePeople(d.installs); all = d.installs.map((r, i) => ({ ...row(r), person: who[i], matched: r.person !== null ? 'by account' : 'by device' })); $('note').hidden = !d.sample; if (d.sample) { $('note').className = 'sample'; $('note').textContent = 'Sample data.  Made-up installs, so you can try the page before the real ones move over.'; } $('total').textContent = both(all); bar(); draw();
