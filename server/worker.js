@@ -227,21 +227,32 @@ const totals = async db => {
   return json(kept.body, 200, { 'Access-Control-Allow-Origin': '*' });
 };
 
-// ---- the installs page, behind one password: the Worker's ADMIN_PASSWORD secret.  The browser asks for it and remembers it ----
-const refuse = (status, text) => new Response(text, { status, headers: { ...PRIVATE, ...(status === 401 ? { 'WWW-Authenticate': 'Basic realm="Resocializer installs", charset="UTF-8"' } : {}) } });
-// null when the password is right, otherwise what to send back
-const locked = async (req, env) => {
-  if (!env.ADMIN_PASSWORD) return refuse(403, 'No password has been set yet.');
-  const sent = /^Basic (.+)$/.exec(req.headers.get('Authorization') || '');
-  if (!sent) return refuse(401, 'Password needed.');
-  let given = ''; try { given = new TextDecoder().decode(Uint8Array.from(atob(sent[1]), c => c.charCodeAt(0))); } catch (e) { return refuse(401, 'Password needed.'); }
-  given = given.slice(given.indexOf(':') + 1); // any user name will do
+// ---- the installs page, behind one password: the Worker's ADMIN_PASSWORD secret.  Signing in leaves a signed cookie that lasts
+// 400 days (the longest browsers allow) from the last visit.  Changing the password signs everyone out ----
+const STAY = 400 * 86400;
+const cookie = (value, age) => ({ 'Set-Cookie': `admin=${value}; Path=/admin; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax` });
+const sign = async (env, until) => {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(await getSalt(env.DB) + '|' + env.ADMIN_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('admin|' + until)))].map(b => b.toString(16).padStart(2, '0')).join('');
+};
+const stay = async env => { const until = now() + STAY; return cookie(until + '.' + await sign(env, until), STAY); };
+const signedIn = async (req, env) => {
+  const m = /(?:^|;\s*)admin=(\d{1,12})\.([0-9a-f]{64})(?:;|$)/.exec(req.headers.get('Cookie') || '');
+  return !!(m && env.ADMIN_PASSWORD && +m[1] > now() && await sha(m[2]) === await sha(await sign(env, +m[1])));
+};
+const signInPage = (status, note = '') => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · Resocializer</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>:root{color-scheme:light dark}body{margin:0;padding:16px 20px;font:15px/1.45 system-ui,sans-serif}h1{display:flex;align-items:center;gap:8px;font-size:24px;margin:0 0 12px}h1 img{width:24px;height:24px}form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}input,button{font:inherit;padding:6px 10px}button{cursor:pointer}</style></head>
+<body><h1><img src="/favicon.svg" alt="">Installs</h1>${note ? `<p role="alert">${note}</p>` : ''}${status === 403 ? '' : '<form method="post" action="/admin"><input type="text" name="username" value="admin" autocomplete="username" hidden><label for="p">Password</label><input id="p" type="password" name="password" autocomplete="current-password" required autofocus><button>Sign in</button></form>'}</body></html>`,
+  { status, headers: { ...PRIVATE, 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
+const signIn = async (req, env) => {
+  if (!env.ADMIN_PASSWORD) return signInPage(403, 'No password has been set yet.');
+  let given = ''; try { given = String((await req.formData()).get('password') || ''); } catch (e) { return signInPage(400, 'That didn\'t come through.  Try again.'); }
   // after 10 wrong guesses even the right one has to wait, or a guesser could just keep going
   const wrong = await env.DB.prepare('SELECT n FROM rates WHERE k = ? AND until >= ?').bind(await rateKey(env.DB, ipOf(req), 'a'), now()).first('n');
-  if (wrong >= 10) return refuse(429, 'Too many wrong passwords.  Try again in 5 minutes.');
-  if (await sha(given) === await sha(env.ADMIN_PASSWORD)) return null;
+  if (wrong >= 10) return signInPage(429, 'Too many wrong passwords.  Try again in 5 minutes.');
+  if (await sha(given) === await sha(env.ADMIN_PASSWORD)) return new Response(null, { status: 303, headers: { ...PRIVATE, Location: '/admin', ...await stay(env) } });
   await tooMany(env.DB, ipOf(req), 'a'); // counts it
-  return refuse(401, 'Wrong password.');
+  return signInPage(401, 'Wrong password.');
 };
 const installs = async db => {
   const [rows, uses, sample, owners] = (await db.batch([db.prepare('SELECT * FROM installs'), db.prepare('SELECT idh, tool FROM sites'), db.prepare("SELECT 1 FROM settings WHERE name = 'sample'"),
@@ -263,6 +274,7 @@ export default {
         if (path === '/api/mine') return await mine(req, db);
         if (path === '/api/early') return await setEarly(req, db);
         if (path === '/api/move') return await takeMove(req, db);
+        if (path === '/admin') return await signIn(req, env);
       } else if (req.method === 'GET' || req.method === 'HEAD') {
         if (path === '/') return html(PAGE, { 'Cache-Control': 'public, max-age=300', ...(env.PREVIEW ? { 'X-Robots-Tag': 'noindex' } : {}) });
         if (path === '/favicon.svg') return new Response(ICON, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' } });
@@ -272,8 +284,9 @@ export default {
         }
         if (path === '/api/totals') return await totals(db);
         if (path === '/admin' || path.startsWith('/admin/')) {
-          const no = await locked(req, env); if (no) return no;
-          if (path === '/admin') return html(ADMIN, PRIVATE);
+          if (path === '/admin/out') return new Response(null, { status: 303, headers: { ...PRIVATE, Location: '/admin', ...cookie('', 0) } });
+          if (!await signedIn(req, env)) return env.ADMIN_PASSWORD ? signInPage(401) : signInPage(403, 'No password has been set yet.');
+          if (path === '/admin') return html(ADMIN, { ...PRIVATE, ...await stay(env) });
           if (path === '/admin/installs.json') return await installs(db);
         }
       }
