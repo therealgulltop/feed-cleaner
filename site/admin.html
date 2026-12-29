@@ -37,7 +37,7 @@ td{padding:6px 8px 0;vertical-align:top;border-top:1px solid var(--line)}
 </head>
 <body>
 <h1><img src="/favicon.svg" alt=""><span id="total">Installs</span></h1>
-<div>One row per browser, showing its latest report.  People are inferred: the same account, or the same kind of device in the same place.  Times are in your local time.  <a href="/">Resocializer page</a></div>
+<div>One row per browser, showing its latest report.  People are inferred: the same account, or the same kind of device in the same place.  Times are in your local time.  <a href="/">Resocializer page</a> · <a href="/admin/out">Sign out</a></div>
 <p id="note" role="status">Loading</p>
 <figure id="map"></figure><div id="tallies"></div><div id="bar"></div><table id="list"></table>
 <script>
@@ -136,7 +136,7 @@ const bar = () => {
   const clears = el('span'); clears.id = 'clears'; const count = el('output'); count.id = 'count';
   $('bar').append(find, per, btn('Export CSV', 'csv', () => csv(shown())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
 };
-fetch('/admin/installs.json').then(r => { if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); }).then(d => {
+fetch('/admin/installs.json').then(r => { if (r.status === 401) location.reload(); if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); }).then(d => {
   const who = givePeople(d.installs); all = d.installs.map((r, i) => ({ ...row(r), person: who[i], matched: r.person !== null ? 'by account' : 'by device' })); $('note').hidden = !d.sample; if (d.sample) { $('note').className = 'sample'; $('note').textContent = 'Sample data.  Made-up installs, so you can try the page before the real ones move over.'; } $('total').textContent = both(all); bar(); draw();
 }).catch(e => { $('note').textContent = "Couldn't load the installs.  " + e.message; });
 </script>
