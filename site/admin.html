@@ -31,6 +31,8 @@ button:focus-visible,th:focus-visible{outline:2px solid var(--link)}
 #bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}#bar output{margin-left:auto}
 #bar button,#bar select,#bar input{font:inherit;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--box);color:var(--fg)}
 #bar button{cursor:pointer}#bar button:hover:enabled{border-color:var(--link);color:var(--link)}
+.pick{display:flex}#bar .pick button{border-radius:6px 0 0 6px}#bar .pick button+button{margin-left:-1px;border-radius:0 6px 6px 0}#bar .pick [aria-pressed=true]{background:var(--hover);font-weight:600}
+button.go{all:unset;color:var(--link);text-decoration:underline;cursor:pointer}button.go:focus-visible{outline:2px solid var(--link)}tr.go{cursor:pointer}
 table{width:100%;border-collapse:collapse;background:var(--box)}
 th{position:sticky;top:0;padding:6px 8px;text-align:left;background:var(--box);border-bottom:2px solid var(--line);cursor:pointer}th:hover{color:var(--link)}
 td{padding:6px 8px 0;vertical-align:top;border-top:1px solid var(--line)}
@@ -85,7 +87,9 @@ const map = () => {
 };
 const SITE = { 'fb-desktop': 'Facebook (computer)', 'fb-mobile': 'Facebook (phone)', li: 'LinkedIn' };
 const two = n => String(n).padStart(2, '0'), when = t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()); };
-const COLS = [['last', 'Last seen'], ['first', 'First seen', 'wide'], ['system', 'System'], ['browser', 'Browser'], ['sites', 'Sites'], ['region', 'Region (inferred)', 'wide'], ['version', 'Version', 'num'], ['reports', 'Reports', 'num wide']];
+const COLS = { installs: [['last', 'Last seen'], ['first', 'First seen', 'wide'], ['system', 'System'], ['browser', 'Browser'], ['sites', 'Sites'], ['region', 'Region (inferred)', 'wide'], ['version', 'Version', 'num'], ['reports', 'Reports', 'num wide']],
+  people: [['person', 'Person'], ['installs', 'Installs', 'num'], ['last', 'Last seen'], ['first', 'First seen', 'wide'], ['system', 'Systems', 'wide'], ['browser', 'Browsers'], ['sites', 'Sites'], ['region', 'Region (inferred)', 'wide'], ['reports', 'Reports', 'num wide']] };
+let view = 'installs'; // or people: the same installs, one row for each person behind them
 const TALLY = [['systemBig', 'System'], ['browserBig', 'Browser'], ['version', 'Version'], ['sites', 'Sites'], ['region', 'Region'], ['screen', 'Screen'], ['person', 'Person']];
 let all = [], q = '', sort = 'last', dir = -1, size = 25, page = 0; const only = {};
 // ---- who's behind each install: the same account, or without one, a browser that looks the same in every way that doesn't change with updates ----
@@ -105,46 +109,60 @@ const row = r => {
     screen: r.sw ? r.sw + ' x ' + r.sh : '', window: r.vw ? r.vw + ' x ' + r.vh : '', manager: r.mgr || '', language: r.lang || '', theme: r.dark ? 'Dark' : 'Light', touch: r.touch ? 'Yes' : 'No', depth: r.depth || '', ratio: r.dpr || '', model: r.model || '', cores: r.cores || '', memory: r.mem || '', settings: r.opts || '', agent: r.ua || '' };
 };
 const details = r => ['Install ' + r.id, r.person + ' (matched ' + r.matched + ')', r.manager, r.screen && 'Screen ' + r.screen, r.window && 'Window ' + r.window, r.tz, r.language, r.theme + ' theme', r.touch === 'Yes' && 'Touch', r.depth && r.depth + '-bit color', r.ratio && 'Pixel ratio ' + r.ratio, r.model && 'Model: ' + r.model, r.cores && r.cores + ' cores', r.memory && r.memory + ' GB memory', r.settings && 'Settings on: ' + r.settings.split(',').join(', '), r.agent].filter(Boolean).join('  ·  ');
-const shown = () => all.filter(r => Object.entries(only).every(([k, v]) => String(r[k] || 'Unknown') === v) && (!q || Object.values(r).some(v => String(v).toLowerCase().includes(q.toLowerCase()))))
-  .sort((a, b) => { const x = a[sort], y = b[sort]; if (x === '') return 1; if (y === '') return -1; return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
+const shown = () => all.filter(r => Object.entries(only).every(([k, v]) => String(r[k] || 'Unknown') === v) && (!q || Object.values(r).some(v => String(v).toLowerCase().includes(q.toLowerCase()))));
+const sorted = rows => rows.sort((a, b) => { const x = a[sort], y = b[sort]; if (x === '') return 1; if (y === '') return -1; return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir; });
+const persons = rows => Object.values(Object.groupBy(rows, r => r.person)).map(g => {
+  const each = f => [...new Set(g.flatMap(f))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ');
+  return { person: g[0].person, installs: g.length, last: Math.max(...g.map(r => r.last)), first: Math.min(...g.map(r => r.first)), system: each(r => r.systemBig.replace(/ \d+$/, '')), browser: each(r => r.browserBig.replace(/ \d+$/, '')), sites: each(r => r.sites ? r.sites.split(', ') : []), region: each(r => r.region), reports: g.reduce((n, r) => n + r.reports, 0) };
+});
+const listed = () => { const rows = shown(); return sorted(view === 'people' ? persons(rows) : rows); };
 const csv = rows => {
   const cell = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; // a cell starting with these would run as a formula in Excel
-  const keys = Object.keys(all[0]).filter(k => !/Big$/.test(k)), a = el('a');
+  const keys = Object.keys(rows[0] || all[0]).filter(k => !/Big$/.test(k)), a = el('a');
   a.href = URL.createObjectURL(new Blob([[keys.join(',')].concat(rows.map(r => keys.map(k => cell(k === 'last' || k === 'first' ? when(r[k]) : r[k])).join(','))).join('\n')], { type: 'text/csv' }));
-  a.download = 'resocializer-installs.csv'; a.click();
+  a.download = 'resocializer-' + view + '.csv'; a.click();
 };
 let tab = TALLY[0][0]; // which breakdown is showing
 const toggle = (k, v) => { if (only[k] === v) delete only[k]; else only[k] = v; page = 0; draw(); };
 const draw = () => {
-  const rows = shown(), per = size || rows.length || 1, pages = Math.max(1, Math.ceil(rows.length / per)); page = Math.min(page, pages - 1);
+  const found = shown(), rows = listed(), cols = COLS[view], per = size || rows.length || 1, pages = Math.max(1, Math.ceil(rows.length / per)); page = Math.min(page, pages - 1);
   $('tabs').replaceChildren(...TALLY.map(([k, name]) => { const b = el('button', '', name); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.onclick = () => { tab = k; draw(); $('values').scrollTop = 0; $('tabs').querySelector('[aria-selected=true]').focus(); }; return b; }));
   const n = {}, was = $('values').scrollTop; all.forEach(r => { const v = String(r[tab] || 'Unknown'); n[v] = (n[v] || 0) + 1; });
   $('values').replaceChildren(...Object.entries(n).sort((a, b) => b[1] - a[1]).map(([v, c]) => { const b = el('button'), on = only[tab] === v; b.type = 'button'; b.setAttribute('aria-pressed', on); b.title = on ? 'Clear this filter' : 'Show only these'; b.append(el('span', '', v), el('span', '', c)); b.onclick = () => toggle(tab, v); return b; }));
   $('values').scrollTop = was;
   map();
-  $('count').textContent = (rows.length < all.length ? 'Showing ' + both(rows) : 'Showing all') + (pages > 1 ? ' · page ' + (page + 1) + ' of ' + pages : '');
+  $('count').textContent = (found.length < all.length ? 'Showing ' + both(found) : 'Showing all') + (pages > 1 ? ' · page ' + (page + 1) + ' of ' + pages : '');
   $('prev').hidden = $('next').hidden = pages < 2; $('prev').disabled = !page; $('next').disabled = page >= pages - 1;
   $('clears').replaceChildren(...Object.entries(only).map(([k, v]) => { const b = el('button', '', v + ' ✕'); b.type = 'button'; b.title = 'Clear this filter'; b.onclick = () => { delete only[k]; draw(); }; return b; }));
-  const head = el('tr'); COLS.forEach(([k, name, cls]) => { const h = el('th', cls, name + (sort === k ? (dir > 0 ? ' ▲' : ' ▼') : '')); h.tabIndex = 0; h.onclick = () => { if (sort === k) dir = -dir; else { sort = k; dir = 1; } draw(); }; h.onkeydown = e => { if (e.key === 'Enter') h.click(); }; head.append(h); });
+  const head = el('tr'); cols.forEach(([k, name, cls]) => { const h = el('th', cls, name + (sort === k ? (dir > 0 ? ' ▲' : ' ▼') : '')); h.tabIndex = 0; h.onclick = () => { if (sort === k) dir = -dir; else { sort = k; dir = 1; } draw(); }; h.onkeydown = e => { if (e.key === 'Enter') h.click(); }; head.append(h); });
   const th = el('thead'), tb = el('tbody'); th.append(head);
   rows.slice(page * per, page * per + per).forEach(r => {
-    const tr = el('tr'), more = el('tr', 'more'), td = el('td', '', details(r)); td.colSpan = COLS.length; more.append(td);
-    tr.append(...COLS.map(([k, , cls]) => { const c = el('td', cls); if (k === 'last' || k === 'first') { const [d, t] = when(r[k]).split(' '); c.textContent = d.replace(/-/g, '\u2011') + ' ' + t; } else c.textContent = r[k]; return c; })); tb.append(tr, more);
+    const tr = el('tr');
+    tr.append(...cols.map(([k, , cls]) => { const c = el('td', cls); if (k === 'last' || k === 'first') { const [d, t] = when(r[k]).split(' '); c.textContent = d.replace(/-/g, '\u2011') + ' ' + t; } else c.textContent = r[k]; return c; })); tb.append(tr);
+    if (view === 'installs') { const more = el('tr', 'more'), td = el('td', '', details(r)); td.colSpan = cols.length; more.append(td); tb.append(more); return; }
+    const b = el('button', 'go', r.person.replace(' ', '\u00a0')); b.type = 'button'; b.title = "Show this person's installs"; tr.firstChild.replaceChildren(b); tr.className = 'go';
+    tr.onclick = () => { only.person = r.person; page = 0; show('installs'); };
   });
-  if (!rows.length) { const tr = el('tr'), td = el('td', '', all.length ? 'No installs match.' : 'No installs have reported yet.'); td.colSpan = COLS.length; tr.append(td); tb.append(tr); }
+  if (!rows.length) { const tr = el('tr'), td = el('td', '', all.length ? 'No installs match.' : 'No installs have reported yet.'); td.colSpan = cols.length; tr.append(td); tb.append(tr); }
   $('list').replaceChildren(th, tb);
+};
+const show = v => {
+  view = v; if (!COLS[v].some(([k]) => k === sort)) { sort = 'last'; dir = -1; }
+  $('list').classList.toggle('people', v === 'people'); $('bar').querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === v)); $('fullBox').hidden = v === 'people';
+  draw();
 };
 const bar = () => {
   const find = el('input'); find.type = 'search'; find.placeholder = 'Search installs'; find.setAttribute('aria-label', 'Search installs'); find.oninput = () => { q = find.value; page = 0; draw(); };
   const per = el('select'); per.setAttribute('aria-label', 'Rows per page'); [25, 50, 100, 0].forEach(n => { const o = el('option', '', n || 'All'); o.value = n; per.append(o); }); per.onchange = () => { size = +per.value; page = 0; draw(); };
   const btn = (name, id, fn) => { const b = el('button', '', name); b.type = 'button'; b.id = id; b.onclick = fn; return b; };
   // the second line of each row: off until asked for, then remembered in this browser
-  const full = el('input'), fullBox = el('label', '', ' Details'); full.type = 'checkbox'; fullBox.prepend(full);
+  const full = el('input'), fullBox = el('label', '', ' Details'); full.type = 'checkbox'; fullBox.prepend(full); fullBox.id = 'fullBox';
   try { full.checked = localStorage.getItem('details') === '1'; } catch (e) { console.warn(e); }
   const showFull = () => $('list').classList.toggle('full', full.checked); showFull();
   full.onchange = () => { showFull(); try { localStorage.setItem('details', full.checked ? '1' : '0'); } catch (e) { console.warn(e); } };
   const clears = el('span'); clears.id = 'clears'; const count = el('output'); count.id = 'count';
-  $('bar').append(find, per, fullBox, btn('Export CSV', 'csv', () => csv(shown())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
+  const pick = el('span', 'pick'); pick.append(...[['installs', 'Installs'], ['people', 'People']].map(([v, name]) => { const b = btn(name, 'view-' + v, () => { page = 0; show(v); }); b.dataset.view = v; b.setAttribute('aria-pressed', v === view); return b; }));
+  $('bar').append(pick, find, per, fullBox, btn('Export CSV', 'csv', () => csv(listed())), clears, count, btn('Previous', 'prev', () => { page--; draw(); }), btn('Next', 'next', () => { page++; draw(); }));
 };
 fetch('/admin/installs.json').then(r => { if (r.status === 401) location.reload(); if (!r.ok) throw new Error('The server answered ' + r.status + '.'); return r.json(); }).then(d => {
   const who = givePeople(d.installs); all = d.installs.map((r, i) => ({ ...row(r), person: who[i], matched: r.person !== null ? 'by account' : 'by device' })); $('note').hidden = !d.sample; if (d.sample) { $('note').className = 'sample'; $('note').textContent = 'Sample data.  Made-up installs, so you can try the page before the real ones move over.'; } $('total').textContent = both(all); bar(); draw();
