@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Feed Cleaner
-// @version      113
+// @version      114
 // @namespace    https://github.com/therealgulltop/feed-cleaner
 // @description  Puts the social back in social media: hides ads, suggestions and posts from strangers in your Facebook and LinkedIn feeds, on a phone or a computer.
 // @updateURL    https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js
@@ -24,9 +24,9 @@
   const root = document.documentElement;
   if (root.dataset.feedCleaner) return; // another copy of this script is already running
   if (root.dataset.fbmcRunning || root.dataset.fbcdRunning || root.dataset.licRunning) return; // an older FB Cleaner / LI Cleaner is cleaning this page
-  root.dataset.feedCleaner = '113';
+  root.dataset.feedCleaner = '114';
   // ================= shared by every site: storage, menu, counter and breakdown, update check, anonymous counts =================
-  const VER = 113, NAME = 'Resocializer';
+  const VER = 114, NAME = 'Resocializer';
   const FILE = 'https://raw.githubusercontent.com/therealgulltop/feed-cleaner/main/feed-cleaner.user.js';
   // Early mode: everyone runs the same build; features still being tried are hidden unless early() is true (none right now).
   // Switched on from the hidden developer rows, saved on the blog, and picked up by your other browsers when a page loads or the menu opens.
@@ -701,22 +701,29 @@
       const col = (rt.match(/"collectionToken":"(YXBwX2NvbGxlY3Rpb246[A-Za-z0-9=]+)"/) || [])[1];
       let following = 0;
       if (col) { cur = null; do { const c = (await gql('40194301110185320', { count: 8, cursor: cur, scale: 1, search: null, id: col })).node.pageItems; c.edges.forEach(e => { const n = e.node.title && e.node.title.text; if (n) { names.add(norm(n)); following++; } }); cur = c.page_info.has_next_page ? c.page_info.end_cursor : null; await pause(150); } while (cur); }
-      // your groups, so "Brian was live in Cinci Live Music" counts as yours (both the groups you run and the ones you're in)
-      let groups = 0;
-      for (const listType of ['ADMIN_MODERATOR_GROUPS', 'NON_ADMIN_MODERATOR_GROUPS']) {
+      // your groups, from the list behind Groups > settings > Following.  The ones you follow count as known, so "Brian was live in
+      // Cinci Live Music" is fine; the ones you joined but unfollowed are treated like strangers
+      let groups = 0, unfollowed = new Set();
+      try {
         cur = null;
-        try { do { const l = (await gql('9658982227546884', { count: 20, cursor: cur, listType, scale: 1 })).viewer.groups_tab.tab_groups_list; l.edges.forEach(e => { if (e.node.name) { names.add(norm(e.node.name)); groups++; } }); cur = l.page_info.has_next_page ? l.page_info.end_cursor : null; await pause(150); } while (cur); }
-        catch (e) { groups = null; break; }
-      }
+        do {
+          const l = (await gql('8573209569470569', { count: 20, cursor: cur, ordering: ['name'], scale: 1 })).viewer.groups_tab.tab_groups_list;
+          l.edges.forEach(e => {
+            if (!e.node.name) return;
+            if (e.node.subscribe_status === 'CAN_SUBSCRIBE') unfollowed.add(norm(e.node.name)); else { names.add(norm(e.node.name)); groups++; }
+          });
+          cur = l.page_info.has_next_page ? l.page_info.end_cursor : null; await pause(150);
+        } while (cur);
+      } catch (e) { groups = null; unfollowed = new Set(); } // without the whole list, leave group posts alone
       if (friends < 1) throw new Error('empty friends list');
-      known = { at: Date.now(), v: VER, self: !!self, friends, following: col ? following : null, groups, names: [...names], followErr };
+      known = { at: Date.now(), v: VER, self: !!self, friends, following: col ? following : null, groups, unfollowed: [...unfollowed], names: [...names], followErr };
       knownSet = names;
       hook.changed(); // recheck posts already seen
     } catch (e) { known = Object.assign({}, known, { at: Date.now(), v: VER, error: String(e.message || e).slice(0, 300) }); }
     store.set(KNOWN_KEY, known);
     knownBusy = 0; showKnown(); hook.tick();
   };
-  // a post from one person or page you don't know? (group posts and posts with a second name line are left alone)
+  // a post from one person or page you don't know? (posts in groups you follow, and others with a second name line, are left alone)
   const TIME = /^(\d+\s?(s|m|h|d|w|y|min|mins|hr|hrs|seconds?|minutes?|hours?|days?|weeks?|years?)\b|an? (minute|hour|day|week|year) ago|Just now|Yesterday|(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b)/i;
   // the dots between header items are drawn, not text, so the label shows up as "Lori Raby AI content 19h": it has to be followed by the time
   const AI_LABEL = /(^|\s|[·•])AI (content|info)\s*[·•]?\s*(\d+\s?(s|m|h|d|w|y|min|mins|hr|hrs|seconds?|minutes?|hours?|days?|weeks?|years?)\b|an? (minute|hour|day|week|year) ago|Just now|Yesterday|(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b|$)/i;
@@ -740,6 +747,7 @@
     whyKnown = '';
     if (knownSet.size < 20) { whyKnown = 'no list'; return false; }
     if (!known || known.following == null) { whyKnown = 'no Following list'; return false; } // without the pages you follow, every page would look like a stranger
+    if (unfollowedGroup(ls[0])) return true;
     if (!ls[1] || !TIME.test(ls[1])) { whyKnown = 'not one author'; return false; }
     const head = norm(ls[0]);
     if (knownSet.has(head)) { whyKnown = 'known'; return false; }
@@ -752,6 +760,13 @@
     for (const n of knownSet) if (n.length >= 8 && n.includes(' ') && (' ' + head.replace(/[.!]+$/, '') + ' ').includes(' ' + n + ' ')) { whyKnown = 'known: ' + n; return false; }
     return true;
   };
+  // a post in a group you joined but don't follow.  A group you follow under the same name wins
+  const unfollowedGroup = head => {
+    const h = loose(norm(head)); if (!h || !known.unfollowed || looseOf().has(h)) return false;
+    if (known.unfollowed.some(n => loose(n) === h)) return true;
+    const cut = norm(head).match(/^(.{6,}?)\s*(\.\.\.|…)$/); // cut short by Facebook: only when no name you know starts that way
+    return !!cut && known.unfollowed.some(n => n.startsWith(cut[1])) && ![...knownSet].some(n => n.startsWith(cut[1]));
+  };
   let looseSet = null, looseFrom = null;
   const looseOf = () => { if (looseFrom !== knownSet) { looseFrom = knownSet; looseSet = new Set([...knownSet].map(loose)); } return looseSet; };
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
@@ -761,7 +776,7 @@
   // Its age is shared by every tab, so opening Facebook again doesn't fetch it again.
   const autoKnown = () => {
     try { const s = store.get(KNOWN_KEY, null); if (s && (!known || s.at > known.at)) { known = s; if (s.names) knownSet = new Set(s.names); showKnown(); } } catch (e) {} // another tab may have fetched it
-    if (opt.strangers && (!known || !known.names || (known.groups === undefined && !known.error) || Date.now() - known.at > (known.error ? 18e5 : DAY))) refreshKnown(); };
+    if (opt.strangers && (!known || !known.names || (known.unfollowed === undefined && !known.error) || Date.now() - known.at > (known.error ? 18e5 : DAY))) refreshKnown(); };
   // ---- Marketplace: ad tiles in the listings grid ----
   // Start from each "Ad" or "Sponsored" label and climb to the tile: the ancestor whose parent also holds listings
   // (a listing link or a price).  Facebook empties tiles that are off screen, so the check reads raw text, not what's drawn.
@@ -949,7 +964,7 @@
     const m = msg + '  [' + cs.position + ' h' + Math.round(r.height) + ' kids' + el.children.length + ']';
     if (d.textContent !== m) d.textContent = m;
   };
-  const OPTIONS = [['friends', 'Open the Friends feed'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['nags', 'Close "Get the app" popups'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']];
+  const OPTIONS = [['friends', 'Open the Friends feed'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['nags', 'Close "Get the app" popups'], ['strangers', 'Hide posts from people, pages and groups you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']];
   const applySettings = k => {
     if (k === 'debug' && !opt.debug) document.querySelectorAll('.fbmc-dbg').forEach(d => d.remove());
     if (k === 'debug' || k === 'strangers' || k === 'ai') { document.querySelectorAll('[data-fbmc="post"], [data-fbmc="shown"]').forEach(p => delete p.dataset.fbmc); }
@@ -1354,7 +1369,7 @@
     });
   };
 
-  const OPTIONS = [['friends', 'Open the Friends feed'], ['sidebar', 'Hide Sponsored ads in the right column'], ['widen', 'Widen the feed into that space', 'sidebar'], ['slimnav', 'Fit the left menu to its items'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['strangers', 'Hide posts from people and pages you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']];
+  const OPTIONS = [['friends', 'Open the Friends feed'], ['sidebar', 'Hide Sponsored ads in the right column'], ['widen', 'Widen the feed into that space', 'sidebar'], ['slimnav', 'Fit the left menu to its items'], ['follow', 'Hide Follow suggestions'], ['join', 'Hide Join (group) suggestions'], ['suggestions', 'Hide "Suggested for you" blocks'], ['reels', 'Hide Reels tray'], ['stories', 'Hide Stories tray'], ['errors', 'Hide "Something went wrong" tiles'], ['plain', 'Remove colored backgrounds from text posts'], ['strangers', 'Hide posts from people, pages and groups you don\'t follow'], ['ai', 'Hide posts labeled "AI content"'], ['share', 'Share anonymous telemetry and combine my browsers'], ['debug', 'Debug labels']];
   // ---- right column: hide its Sponsored ads; optionally drop the whole column and widen the feed into the space ----
   const OTHER_RAIL = /^(Contacts|Birthdays|Group chats|Community chats|Friend requests|Your Pages and profiles)$/;
   const bare = el => el.textContent.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').trim(); // Facebook pads labels with invisible characters
