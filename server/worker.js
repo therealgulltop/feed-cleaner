@@ -2,6 +2,7 @@
 import PAGE from './page.js';
 import ADMIN from './admin.js';
 import ICON from './icon.js';
+import SHARE from './share.js'; // the picture other sites show beside a link to the page, as base64
 
 const HOST = 'resocializer.app';
 const MAX = 1000; // most any one count may add per report (a busy 5 minutes is a few hundred)
@@ -277,6 +278,7 @@ export default {
         if (path === '/admin') return await signIn(req, env);
       } else if (req.method === 'GET' || req.method === 'HEAD') {
         if (path === '/') return html(PAGE, { 'Cache-Control': 'public, max-age=300', ...(env.PREVIEW ? { 'X-Robots-Tag': 'noindex' } : {}) });
+        if (path === '/share.png') return new Response(Uint8Array.from(atob(SHARE), c => c.charCodeAt(0)), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' } });
         if (path === '/favicon.svg') return new Response(ICON, { headers: { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' } });
         if (path.startsWith('/img/')) {
           const x = await db.prepare('SELECT type, data FROM files WHERE name = ?').bind(path.slice(5)).first();
